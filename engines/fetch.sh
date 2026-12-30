@@ -62,11 +62,12 @@ cp "$HERE/helper.py" "$HERE/book.py" "$OUT/python/"; mv BiRefNet-*.onnx "$OUT/py
 VS=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath)
 runtime() { # x64 or arm64, folder
   local from; from=$(ls -d "$(cygpath "$VS")"/VC/Redist/MSVC/*/"$1" | sort -V | tail -1)
-  for f in "$from"/Microsoft.VC*.CRT/*.dll "$from"/Microsoft.VC*.OpenMP/*.dll; do if [ -e "$f" ] && [ ! -e "$2/$(basename "$f")" ]; then cp "$f" "$2/"; fi; done
+  for f in "$from"/Microsoft.VC*.CRT/*.dll "$from"/Microsoft.VC*.O[Pp][Ee][Nn]MP/*.dll; do if [ -e "$f" ] && [ ! -e "$2/$(basename "$f")" ]; then cp "$f" "$2/"; fi; done
 }
 N=x64; [ "${RUNNER_ARCH:-X64}" = ARM64 ] && N=arm64
 for d in office/program ffmpeg magick sevenzip python calibre calibre/app/bin; do [ -d "$OUT/$d" ] && runtime $N "$OUT/$d"; done
 for d in pandoc jxl exiftool; do runtime x64 "$OUT/$d"; done
+[ -f "$OUT/magick/vcomp140.dll" ]  # Without it no picture would open, and only on a new PC.
 find "$OUT/python/lib" -type d \( -name tests -o -name test -o -name __pycache__ \) -prune -exec rm -rf {} +
 rm -rf "$T"
 du -sm "$OUT"/*

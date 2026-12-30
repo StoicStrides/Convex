@@ -11,7 +11,7 @@ if (-not (Test-Path $exe)) { Fail "Not installed at $exe" }
 # Now make this a bare PC. Everything that isn't part of Windows itself goes out of reach: the pieces that developer tools
 # leave behind, and every program that something could be found by accident in.
 $moved = 0
-Get-ChildItem "$env:SystemRoot\System32\*" -Include 'msvcp1*.dll','vcruntime1*.dll','concrt1*.dll','vcomp1*.dll','vccorlib1*.dll','mfc1*.dll' | ForEach-Object {
+Get-ChildItem "$env:SystemRoot\System32\*" -Include 'msvcp1*.dll','vcruntime1*.dll','concrt1*.dll','vcomp1*.dll','vccorlib1*.dll','mfc1*.dll' | Where-Object { $_.Name -notmatch '_clr0400|_win\.dll' } | ForEach-Object { # Those two are Windows' own.
     takeown /f $_.FullName | Out-Null
     icacls $_.FullName /grant "$($env:USERNAME):F" | Out-Null
     try { Rename-Item $_.FullName "$($_.Name).away"; $moved++ } catch { Write-Output "Couldn't take away $($_.Name)" }
