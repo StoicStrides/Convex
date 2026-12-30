@@ -164,12 +164,12 @@ private object Picker {
     fun folder(title: String, owner: Long, then: (File) -> Unit, old: () -> File?) = ask("folder", title, "Choose this folder", owner, { then(it.first()) }) { old()?.let(then) }
 
     private fun ask(what: String, title: String, button: String, owner: Long, then: (List<File>) -> Unit, old: () -> Unit) {
-        if (program == null) return old()
+        val at = program?.path ?: return old()
         if (!open.compareAndSet(false, true)) return
         // Not on the thread that draws, or the window behind it would freeze.
         kotlin.concurrent.thread(isDaemon = true, name = "picker") {
             val (code, chosen) = runCatching {
-                val p = ProcessBuilder(program.path, what, title, button, "$owner").redirectError(ProcessBuilder.Redirect.DISCARD).start()
+                val p = ProcessBuilder(at, what, title, button, "$owner").redirectError(ProcessBuilder.Redirect.DISCARD).start()
                 val lines = p.inputStream.bufferedReader(Charsets.UTF_8).readLines().filter(String::isNotEmpty).map(::File)
                 p.waitFor() to lines
             }.getOrDefault(2 to emptyList())
