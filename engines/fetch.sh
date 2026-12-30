@@ -45,6 +45,9 @@ mkdir -p "$OUT/office"; for d in program share presets; do [ -d "$L/$d" ] && cp 
 cp "$L"/LICENSE* "$L"/license* "$L"/NOTICE "$OUT/office/" 2>/dev/null || true
 F=$(find lo -type d -name Fonts -print -quit); [ -n "$F" ] && mkdir -p "$OUT/office/share/fonts/truetype" && cp "$F"/* "$OUT/office/share/fonts/truetype/"
 rm -rf "$OUT/office/share/gallery" "$OUT/office/share/template" "$OUT/office/share/wizards" "$OUT/office/share/extensions"
+# Its own window's languages, pictures and scripts, none of which are ever seen here.
+rm -rf "$OUT"/office/program/resource "$OUT"/office/program/python-core-* "$OUT"/office/program/wizards "$OUT"/office/program/opencl "$OUT"/office/share/Scripts "$OUT"/office/share/tipoftheday
+find "$OUT/office/share/config" -name 'images_*.zip' ! -name 'images_colibre.zip' -delete
 mkdir -p "$OUT/python"; 7z x -y -o"$OUT/python" "python-$PY-embed-$PYA.zip" >/dev/null
 printf 'python313.zip\r\n.\r\nlib\r\n' > "$OUT/python/python313._pth"
 # The reader for engineering models isn't made for ARM.

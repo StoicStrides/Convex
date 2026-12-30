@@ -68,7 +68,7 @@ object Media {
             if (v.hdr && !deepBox) lose(Loss.Some, "HDR isn't possible in ${to.name}, so colours will look duller")
             else if (v.deep && !deepBox) lose(Loss.Some, "10-bit colour becomes 8-bit")
             if (v.dolbyOnly) lose(Loss.Some, "It's in a kind of Dolby Vision whose colours may come out wrong. MKV or MP4 keeps it as it is")
-            if (v.seeThrough && to.id !in setOf("webm", "prores", "mov")) lose(Loss.Some, "See-through areas turn black")
+            if (v.seeThrough && (to.id !in setOf("webm", "prores", "mov") || to.id == "webm" && !vp9)) lose(Loss.Some, "See-through areas turn black")
             if (to.id in setOf("avi", "wmv", "mpg", "flv", "ogv", "3gp")) lose(Loss.Some, "${to.name} is an old format, so expect it to look a little worse")
         }
         if (m.video.size > 1) lose(Loss.Some, "Only the first of ${m.video.size} pictures")
@@ -126,6 +126,9 @@ object Media {
         }
     }
 
+    /** The only way to keep see-through areas in a WebM, which FFmpeg for Snapdragon comes without. */
+    private val vp9 = !(onWindows && System.getProperty("os.arch") == "aarch64")
+
     @Volatile private var card: Boolean? = null
 
     /** Whether there's an NVIDIA card here that can make videos. */
@@ -144,7 +147,7 @@ object Media {
         val speed = listOf(24000 / 1001.0 to "24000/1001", 24.0 to "24", 25.0 to "25", 30000 / 1001.0 to "30000/1001", 30.0 to "30", 50.0 to "50", 60000 / 1001.0 to "60000/1001", 60.0 to "60")
             .minBy { kotlin.math.abs(it.first - v.fps) }.second
         return when (to) {
-            "webm" -> if (v.seeThrough) listOf("-c:v", "libvpx-vp9", "-crf", "${listOf(12, 22, 34)[q]}", "-b:v", "0", "-row-mt", "1", "-pix_fmt", "yuva420p", "-vf", even) + steady
+            "webm" -> if (v.seeThrough && vp9) listOf("-c:v", "libvpx-vp9", "-crf", "${listOf(12, 22, 34)[q]}", "-b:v", "0", "-row-mt", "1", "-pix_fmt", "yuva420p", "-vf", even) + steady
             else listOf("-c:v", "libsvtav1", "-preset", "${listOf(4, 6, 6)[q]}", "-crf", "${listOf(14, 24, 36)[q]}", "-pix_fmt", "yuv420p10le", "-g", "240", "-vf", even) + steady + colours
             "prores" -> listOf("-c:v", "prores_ks", "-profile:v", if (v.seeThrough) "4444" else listOf("hq", "standard", "lt")[q], "-vendor", "apl0", "-pix_fmt", if (v.seeThrough) "yuva444p10le" else "yuv422p10le") + steady + colours
             "avi" -> listOf("-c:v", "mpeg4", "-vtag", "xvid", "-q:v", "${listOf(2, 4, 8)[q]}", "-bf", "0", "-pix_fmt", "yuv420p", "-vf", even)
@@ -246,7 +249,7 @@ object Media {
                 "alac" -> words += listOf("-c:a", "alac", "-sample_fmt", if (deep <= 16) "s16p" else "s32p")
                 "wav", "caf" -> words += listOf("-c:a", if (floats && a.exact) "pcm_f32le" else if (deep <= 16) "pcm_s16le" else if (deep <= 24) "pcm_s24le" else "pcm_s32le")
                 "aiff", "au" -> words += listOf("-c:a", if (deep <= 16) "pcm_s16be" else "pcm_s24be")
-                "wv" -> words += listOf("-c:a", "wavpack", "-sample_fmt", if (floats && a.exact) "fltp" else if (deep <= 16) "s16p" else "s32p")
+                "wv" -> words += listOf("-c:a", "wavpack", "-sample_fmt", if (floats && a.exact) "fltp" else if (deep <= 16) "s16p" else "s32p") + if (deep in 17..24 && !(floats && a.exact)) listOf("-bits_per_raw_sample", "24") else emptyList()
                 "tta" -> words += listOf("-c:a", "tta", "-sample_fmt", if (deep <= 16) "s16" else "s32")
             }
             if (a.dsd) lose(Loss.Little, "DSD becomes 24-bit at 176.4 kHz, which nobody can tell apart")
@@ -398,8 +401,16 @@ object Media {
         if (m.seconds > 0 && kotlin.math.abs(now.seconds - m.seconds) > maxOf(1.5, m.seconds * 0.02)) throw Failure("The new video came out the wrong length, so it wasn't kept", "${now.seconds} instead of ${m.seconds}")
         if (!copied) return f
         fun sum(file: File, t: Track) = w.run(w.tools.ffmpeg, "-v", "error", "-nostdin", *local.toTypedArray(), "-i", file.path, "-map", "0:${t.index}", "-c", "copy", "-f", "streamhash", "-hash", "md5", "-").out.substringAfter("MD5=", "").trim()
-        // The same frames are framed differently in some wrappers, so a difference here proves nothing. A match does.
-        val same = sum(s.file, m.video.first()).let { it.isNotEmpty() && it == sum(out, now.video.first()) }
-        return if (same) Fidelity(f.loss, listOf("Checked: the picture is exactly the same") + f.notes) else f
+        val says = when {
+            sum(s.file, m.video.first()).let { it.isNotEmpty() && it == sum(out, now.video.first()) } -> "Checked: the picture is exactly the same"
+            // Some wrappers hold the very same picture in slightly different parcels. Then it's what's on the screen that counts.
+            seen(w, s.file, m.video.first()).let { it.isNotEmpty() && it == seen(w, out, now.video.first()) } -> if (m.seconds <= 60) "Checked: the picture is exactly the same" else "Checked: the first minute of picture is exactly the same"
+            else -> null
+        }
+        return if (says != null) Fidelity(f.loss, listOf(says) + f.notes) else f
     }
+
+    /** Sums up every frame of the first minute, as it looks when it's played. */
+    private fun seen(w: Work, f: File, t: Track): String =
+        w.run(w.tools.ffmpeg, "-v", "error", "-nostdin", *local.toTypedArray(), "-t", "60", "-i", f.path, "-map", "0:${t.index}", "-fps_mode", "passthrough", "-c:v", "rawvideo", "-f", "md5", "-").out.trim()
 }
