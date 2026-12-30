@@ -42,6 +42,8 @@ class Group(val kind: Kind) {
     /** All the pictures in one PDF or comic, instead of one each. */
     var together by mutableStateOf(true)
     var album by mutableStateOf<Entry?>(null)
+    /** Takes the background out of each picture on the way. */
+    var cutout by mutableStateOf(false)
     internal var password: String? = null
     /** How many times Convex has begun looking inside, and which of those has come back. */
     internal var looked = 0
@@ -214,6 +216,16 @@ class Desk(private val home: File, val converter: Converter, private val post: (
         change(settings.copy(last = settings.last + (g.kind to f.id)))
     }
 
+    /** Picks a format that can be see-through along with it, as that's nearly always what's wanted. */
+    fun cutout(g: Group, on: Boolean) {
+        if (converting) return
+        g.cutout = on
+        if (on && g.target?.id !in seeThrough) g.target = Formats["png"]
+        offer(g)
+    }
+
+    private val seeThrough = setOf("png", "webp", "avif", "heic", "jxl", "tiff", "psd", "ico")
+
     fun password(g: Group, word: String) {
         g.password = word
         val stuck = g.entries.filter { (it.stage as? Stage.Failed)?.password == true }
@@ -225,7 +237,7 @@ class Desk(private val home: File, val converter: Converter, private val post: (
 
     // ------------------------------------------------------------ Converting
 
-    private fun choices(g: Group) = Choices(settings.quality, g.password, settings.graphicsCard && card)
+    private fun choices(g: Group) = Choices(settings.quality, g.password, settings.graphicsCard && card, g.cutout)
 
     /** Where a result goes. A folder that was dropped gets a twin beside it, laid out in the same way. */
     fun into(e: Entry, to: Format): File {
@@ -341,11 +353,13 @@ class Desk(private val home: File, val converter: Converter, private val post: (
         if (queue.isEmpty() || ++quiet < 2 || converting || adding) return
         val (to, files) = queue.removeFirst()
         onWanted()
-        val format = Formats.find(to)
+        val cut = to == "cutout"
+        val format = if (cut) Formats["png"] else Formats.find(to)
         if (format != null) clear()
         add(files) {
             if (format == null) return@add
-            for (g in groups) g.offers?.find { it.format === format }?.let { g.target = format; g.together = false }
+            if (cut) groups.forEach { it.cutout = it.kind == Kind.Image }
+            for (g in groups) if (cut && g.cutout) { g.target = format; g.together = false } else g.offers?.find { it.format === format }?.let { g.target = format; g.together = false }
             if (groups.any { it.target === format }) convert(groups.filter { it.target === format }.flatMap { it.entries }.toSet())
         }
     }

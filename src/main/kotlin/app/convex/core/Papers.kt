@@ -120,9 +120,13 @@ object Papers {
         }
         add("html", "pdf", 9, Loss.Little, "Laid out for paper") { w, f -> book(w, f, "pdf") }
         // PDFs
-        add("pdf", "docx", 30, Loss.Some, "Rebuilt from the finished pages, so check it over") { w, f -> readable(w, f); w.fresh("docx").also { w.help("pdf-docx", "in" to f.path, "out" to it.path) } }
-        add("pdf", "txt", 25, Loss.Some, "Only the words") { w, f -> w.fresh("txt").also { w.help("pdf-text", "in" to f.path, "out" to it.path) } }
-        add("pdf", "xlsx", 35, Loss.Some, "Only the tables, each on its own sheet") { w, f -> readable(w, f); w.fresh("xlsx").also { w.help("pdf-tables", "in" to f.path, "out" to it.path) } }
+        add("pdf", "epub", 20, Loss.Some, "Laid out again for reading: page numbers and running headers go, and lines flow to fit the screen") { w, f -> readBook(w, f) }
+        add("pdf", "docx", 30, Loss.Some, "Rebuilt from the finished pages, so check it over") { w, f ->
+            // There's nothing on a scan for Word to edit until it's been read.
+            if (!scan(w, f)) w.fresh("docx").also { w.help("pdf-docx", "in" to f.path, "out" to it.path) } else pandoc(w, readBook(w, f), "epub", "docx", "docx")
+        }
+        add("pdf", "txt", 25, Loss.Some, "Only the words") { w, f -> w.fresh("txt").also { w.help(if (scan(w, f)) "scan-text" else "pdf-text", "in" to f.path, "out" to it.path) } }
+        add("pdf", "xlsx", 35, Loss.Some, "Only the tables, each on its own sheet") { w, f -> w.fresh("xlsx").also { w.help("pdf-tables", "in" to f.path, "out" to it.path) } }
         add("pdf", "pptx", 35, Loss.Some, "Rebuilt from the finished pages, so check it over") { w, f -> Office.convert(w, f, "pptx:Impress MS PowerPoint 2007 XML", reading = "impress_pdf_import") }
         for (to in listOf("png", "jpg", "tiff", "webp")) add("pdf", to, 20, Loss.Little, "Each page becomes a picture") { w, f -> pages(w, f, to) }
         add("pdf", "svg-pages", 25, Loss.Little, "Each page becomes a drawing") { w, f -> single(w.freshDir().also { w.help("pdf-svg", "in" to f.path, "out" to it.path) }) }
@@ -220,7 +224,7 @@ object Papers {
         val loss = way.maxOf { it.loss }
         val notes = way.filter { it.loss == loss || way.size == 1 }.mapNotNull { it.note }.toMutableList()
         val facts = s.facts
-        if (facts is PaperFacts && !facts.text && to.kind != Kind.Image && to.id != "cbz" && to.id != "pdf") notes.add(0, "This looks like a scan, so there may be no words to take out")
+        if (facts is PaperFacts && !facts.text && to.kind != Kind.Image && to.id != "cbz" && to.id != "pdf") notes.add(0, "This is a scan, so its words are read from the pictures. That takes a while, and makes a few mistakes")
         val f = Fidelity(loss, notes.distinct().take(2))
         return Plan(to, f, { w ->
             var at = open(w, s)
@@ -274,8 +278,21 @@ object Papers {
         return w.plain(f, if (s.format.id == "txt") "txt" else e.ifEmpty { s.format.ending })
     }
 
-    private fun readable(w: Work, f: File) {
-        if (!w.help("pdf-info", "in" to f.path).optBoolean("text")) w.notes += "This looks like a scan, so there were no words to take out"
+    private fun scan(w: Work, f: File): Boolean = (!w.help("pdf-info", "in" to f.path).optBoolean("text")).also {
+        if (it) { w.doing("Reading the scan"); w.notes += "This is a scan, so its words were read from the pictures. Expect a few mistakes" }
+    }
+
+    private fun readBook(w: Work, f: File): File {
+        val out = w.fresh("epub")
+        val found = w.help("pdf-book", "in" to f.path, "out" to out.path, "title" to w.stem)
+        val words = found.optInt("words")
+        val missing = found.optInt("missing")
+        val chapters = found.optInt("chapters")
+        val scanned = found.optInt("scanned")
+        if (words > 0) w.notes += if (missing <= words / 200) "Checked: all ${"%,d".format(words)} words are there" + (if (chapters > 1) ", in $chapters chapters" else "")
+            else "About ${"%,d".format(missing)} of ${"%,d".format(words + missing)} words couldn't be placed, so check it"
+        if (scanned > 0) w.notes += if (scanned == found.optInt("pages")) "This is a scan, so its words were read from the pictures. Expect a few mistakes" else "${if (scanned == 1) "1 page is a scan" else "$scanned pages are scans"}, so the words there were read from pictures"
+        return out
     }
 
     private fun single(d: File): File = d.listFiles()!!.let { if (it.size == 1) it.first() else d }

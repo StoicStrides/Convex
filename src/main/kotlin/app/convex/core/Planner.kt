@@ -6,7 +6,7 @@ object Planner {
     fun plan(s: Source, to: Format, c: Choices): Plan? = runCatching {
         if (!to.writes) return null
         // The same format again only makes sense when something changes.
-        if (to.id == s.format.id && s.file.extension.lowercase() == to.ending && !(c.quality != Quality.Best && s.kind in setOf(Kind.Image, Kind.Video, Kind.Audio) || to.kind == Kind.Archive)) return null
+        if (to.id == s.format.id && s.file.extension.lowercase() == to.ending && !(c.cutout && s.kind == Kind.Image || c.quality != Quality.Best && s.kind in setOf(Kind.Image, Kind.Video, Kind.Audio) || to.kind == Kind.Archive)) return null
         when (s.kind) {
             Kind.Image -> if (to.kind == Kind.Image || to.kind == Kind.Video || to.id == "pdf") Pictures.plan(s, to, c) else null
             Kind.Video -> Media.plan(s, to, c)
@@ -25,7 +25,7 @@ object Planner {
 
     /**
      * The few that are shown first. Mostly the ones that people ask for, unless this very file has a better answer:
-     * a scan has no words to take out, and a song that's already squeezed gains nothing from FLAC.
+     * a picture that moves can be a video, and a song that's already squeezed gains nothing from FLAC.
      */
     fun best(s: Source, plans: List<Plan>): List<Plan> {
         val f = s.facts
@@ -37,7 +37,7 @@ object Planner {
             }
             Kind.Video -> listOf("mp4", "mkv", "mp3", "mov", "gifv")
             Kind.Audio -> if ((f as? MediaFacts)?.audio?.first()?.exact == true) listOf("flac", "mp3", "m4a", "alac", "wav") else listOf("mp3", "m4a", "opus", "wav")
-            Kind.Document -> if (s.format.id == "pdf" || s.format.id == "xps") (if ((f as? PaperFacts)?.text == false) listOf("jpg", "png", "cbz", "docx") else listOf("docx", "jpg", "txt", "epub")) else listOf("pdf", "docx", "odt", "html", "md", "epub")
+            Kind.Document -> if (s.format.id == "pdf" || s.format.id == "xps") listOf("epub", "docx", "jpg", "txt") else listOf("pdf", "docx", "odt", "html", "md", "epub")
             Kind.Sheet -> listOf("xlsx", "csv", "pdf", "ods", "json")
             Kind.Slides -> listOf("pdf", "pptx", "jpg", "odp")
             Kind.Ebook -> listOf("epub", "azw3", "pdf", "docx")

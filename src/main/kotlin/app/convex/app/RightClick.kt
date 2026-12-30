@@ -13,7 +13,7 @@ class RightClick(private val home: File, private val program: File? = System.get
         Kind.Image -> if (f.id == "gif") listOf("mp4", "png", "webp") else listOf("jpg", "png", "webp", "heic", "pdf")
         Kind.Video -> listOf("mp4", "mkv", "gifv", "mp3")
         Kind.Audio -> listOf("mp3", "flac", "m4a", "wav")
-        Kind.Document -> if (f.id == "pdf") listOf("docx", "jpg", "txt") else listOf("pdf", "docx", "txt")
+        Kind.Document -> if (f.id == "pdf") listOf("epub", "docx", "jpg", "txt") else listOf("pdf", "docx", "txt")
         Kind.Sheet -> listOf("xlsx", "csv", "pdf")
         Kind.Slides -> listOf("pdf", "pptx")
         Kind.Ebook -> listOf("epub", "azw3", "pdf")
@@ -44,6 +44,10 @@ class RightClick(private val home: File, private val program: File? = System.get
             quick(Formats.ofName("x.$e")!!).forEachIndexed { i, id ->
                 key("$at\\shell\\$i$id", "MUIVerb" to Formats[id].name, "MultiSelectModel" to "Player")
                 key("$at\\shell\\$i$id\\command", "@" to "$send --to $id \"%1\"")
+            }
+            if (Formats.ofName("x.$e")!!.kind == Kind.Image) {
+                key("$at\\shell\\y", "MUIVerb" to "Remove background", "MultiSelectModel" to "Player", "CommandFlags" to "dword:00000020")
+                key("$at\\shell\\y\\command", "@" to "$send --to cutout \"%1\"")
             }
             key("$at\\shell\\z", "MUIVerb" to "More formats", "MultiSelectModel" to "Player", "CommandFlags" to "dword:00000020")
             key("$at\\shell\\z\\command", "@" to "$send \"%1\"")

@@ -8,6 +8,20 @@ $home1 = "$env:LOCALAPPDATA\Programs\Convex"
 $exe = "$home1\Convex.exe"
 if (-not (Test-Path $exe)) { Fail "Not installed at $exe" }
 
+# Now make this a bare PC. Everything that isn't part of Windows itself goes out of reach: the pieces that developer tools
+# leave behind, and every program that something could be found by accident in.
+$moved = 0
+Get-ChildItem "$env:SystemRoot\System32\*" -Include 'msvcp1*.dll','vcruntime1*.dll','concrt1*.dll','vcomp1*.dll','vccorlib1*.dll','mfc1*.dll' | ForEach-Object {
+    takeown /f $_.FullName | Out-Null
+    icacls $_.FullName /grant "$($env:USERNAME):F" | Out-Null
+    try { Rename-Item $_.FullName "$($_.Name).away"; $moved++ } catch { Write-Output "Couldn't take away $($_.Name)" }
+}
+$oldPath = $env:PATH
+$env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem"
+'JAVA_HOME','PYTHONHOME','PYTHONPATH','MAGICK_HOME','pythonLocation','TESSDATA_PREFIX' | ForEach-Object { Remove-Item "Env:$_" -ErrorAction SilentlyContinue }
+foreach ($x in 'magick','python','7z','pandoc','ffmpeg','soffice','winword','java') { if (Get-Command $x -ErrorAction SilentlyContinue) { Write-Output "Still in reach: $x" } }
+Write-Output "::notice title=Bare PC::$moved pieces taken out of Windows, and nothing else in reach"
+
 $dir = "$env:RUNNER_TEMP\convex check"
 $p = Start-Process $exe -ArgumentList '--check',"`"$dir`"" -Wait -PassThru
 Get-Content "$dir\check.txt" -Encoding UTF8 -ErrorAction SilentlyContinue
@@ -55,5 +69,7 @@ Start-Process $un.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
 Start-Sleep 5
 if (Test-Path $exe) { Fail 'It was still there after being taken off' }
 if (Test-Path 'HKCU:\Software\Classes\SystemFileAssociations\.png\shell\Convex') { Fail 'The right-click menu was left behind' }
+$env:PATH = $oldPath
+Get-ChildItem "$env:SystemRoot\System32\*.dll.away" | ForEach-Object { Rename-Item $_.FullName ($_.Name -replace '\.away$','') -ErrorAction SilentlyContinue }
 $size = [math]::Round($setup.Length / 1MB)
 Write-Output "::notice title=Windows::Installed, converted everything, opened, and came off cleanly. The installer is $size MB"

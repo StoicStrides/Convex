@@ -806,7 +806,124 @@ def locked(a):
     say(lock=lock)
 
 
+# ---------------------------------------------------------------- PDFs into books
+
+def pdf_book(a):
+    import book
+    book.convert(a, open_pdf, say, Known)
+
+
+def scan_text(a):
+    """The words on scanned pages, one page after another."""
+    import book
+    doc = open_pdf(a["in"], a.get("password"))
+    read, _ = book.read_scans(a["in"], a.get("password"), list(range(len(doc))), lambda p: say(progress=p))
+    pages = ["\n".join("".join(s["text"] for s in l["spans"]).strip() for b in read.get(n, []) for l in b["lines"]) for n in range(len(doc))]
+    if not "".join(pages).strip():
+        raise Known("There are no words on these pages")
+    Path(a["out"]).write_text("\n\n".join(pages).strip() + "\n", encoding="utf-8")
+
+
+# ---------------------------------------------------------------- Taking the background away
+
+def cutout(a):
+    """Leaves only what the picture is of. The model looks at it small, and its answer is fitted back to every pixel."""
+    import cv2
+    import numpy as np
+    import onnxruntime
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None
+    model = os.environ.get("CONVEX_CUTOUT") or str(Path(__file__).parent / "cutout.onnx")
+    if not Path(model).is_file():
+        raise Known("Part of Convex is missing. Installing it again will fix that")
+    with Image.open(a["in"]) as p:
+        info, exif = dict(p.info), p.getexif()
+        was = np.asarray(p.convert("RGBA")) if "A" in p.getbands() or "transparency" in p.info else None
+        rgb = np.asarray(p.convert("RGB"))
+    say(progress=0.1)
+    options = onnxruntime.SessionOptions()
+    options.log_severity_level = 3
+    session = onnxruntime.InferenceSession(model, options, providers=["CPUExecutionProvider"])
+    say(progress=0.3)
+    side = session.get_inputs()[0].shape[-1]
+    side = side if isinstance(side, int) else 1024
+    small = cv2.resize(rgb, (side, side), interpolation=cv2.INTER_AREA if max(rgb.shape[:2]) > side else cv2.INTER_CUBIC).astype(np.float32) / 255
+    small = (small - np.array([0.485, 0.456, 0.406], np.float32)) / np.array([0.229, 0.224, 0.225], np.float32)
+    out = session.run(None, {session.get_inputs()[0].name: small.transpose(2, 0, 1)[None]})[-1].reshape(side, side).astype(np.float32)
+    del session
+    say(progress=0.75)
+    if out.min() < 0 or out.max() > 1:
+        out = 1 / (1 + np.exp(-out))
+    if (out > 0.5).mean() < 0.0005:
+        raise Known("Convex couldn't tell what's in front of the background in this picture")
+    h, w = rgb.shape[:2]
+    alpha = np.clip(cv2.resize(out, (w, h), interpolation=cv2.INTER_CUBIC if max(h, w) > side else cv2.INTER_AREA), 0, 1)
+    alpha = follow(rgb, alpha, max(2, round(max(h, w) / side * 1.5)))
+    alpha[alpha < 0.02] = 0
+    alpha[alpha > 0.98] = 1
+    if was is not None:
+        alpha *= was[..., 3].astype(np.float32) / 255
+    say(progress=0.85)
+    clean = unmix(rgb, alpha)
+    result = Image.fromarray(np.dstack([clean, np.round(alpha * 255).astype(np.uint8)]))
+    keep = {k: info[k] for k in ("icc_profile", "dpi") if info.get(k)}
+    if len(exif):
+        exif[0x0112] = 1
+        keep["exif"] = exif.tobytes()
+    result.save(a["out"], compress_level=3, **keep)
+
+
+def follow(rgb, alpha, r):
+    """Makes the edge follow the edges in the picture itself, such as hair, instead of the small version's."""
+    import cv2
+    import numpy as np
+    soft = (alpha > 0.01) & (alpha < 0.99)
+    near = cv2.dilate(soft.astype(np.uint8), np.ones((3, 3), np.uint8), iterations=max(1, r)) > 0
+    if not near.any():
+        return alpha
+    grey = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255
+    k = (2 * r + 1, 2 * r + 1)
+
+    def mean(x):
+        return cv2.blur(x, k)
+    mi, mp = mean(grey), mean(alpha)
+    a = (mean(grey * alpha) - mi * mp) / (mean(grey * grey) - mi * mi + 1e-4)
+    b = mp - a * mi
+    fitted = np.clip(mean(a) * grey + mean(b), 0, 1)
+    return np.where(near, 0.5 * alpha + 0.5 * fitted, alpha).astype(np.float32)
+
+
+def unmix(rgb, alpha):
+    """Where the edge is half see-through, some of the old background is mixed into its colour. This takes that out."""
+    import cv2
+    import numpy as np
+    clean = rgb.copy()
+    h, w = alpha.shape
+    step, room = 1536, 96
+    for y in range(0, h, step):
+        for x in range(0, w, step):
+            part = alpha[y:y + step, x:x + step]
+            if not ((part > 0) & (part < 1)).any():
+                continue
+            y0, x0, y1, x1 = max(0, y - room), max(0, x - room), min(h, y + step + room), min(w, x + step + room)
+            i = rgb[y0:y1, x0:x1].astype(np.float32) / 255
+            al = alpha[y0:y1, x0:x1, None]
+            f, b = i, i
+            for r in (91, 7):
+                ma = cv2.blur(al, (r, r))[..., None]
+                bf = cv2.blur(f * al, (r, r)) / (ma + 1e-5)
+                bb = cv2.blur(b * (1 - al), (r, r)) / (1 - ma + 1e-5)
+                f = np.clip(bf + al * (i - al * bf - (1 - al) * bb), 0, 1)
+                b = bb
+            piece = np.round(f * 255).astype(np.uint8)[y - y0:y - y0 + part.shape[0], x - x0:x - x0 + part.shape[1]]
+            edge = (part > 0) & (part < 1)
+            clean[y:y + step, x:x + step][edge] = piece[edge]
+    clean[alpha == 0] = 0
+    return clean
+
+
 DO = {
+    "pdf-book": pdf_book, "scan-text": scan_text, "cutout": cutout,
     "pdf-info": pdf_info, "pdf-unlock": pdf_unlock, "pdf-pages": pdf_pages, "pdf-svg": pdf_svg, "pdf-text": pdf_text,
     "pdf-docx": pdf_docx, "pdf-tables": pdf_tables, "pictures-pdf": pictures_pdf, "heic": heic, "to-pdf": to_pdf, "office-unlock": office_unlock, "data": data,
     "map": maps, "font": font, "mesh": mesh, "mesh-count": mesh_count, "subs-text": subs_text, "locked": locked,

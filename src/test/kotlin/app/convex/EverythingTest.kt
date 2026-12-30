@@ -133,6 +133,57 @@ class EverythingTest {
         assertTrue("wrong: ${csv.name} ${if (csv.isFile) csv.readText() else ""}", csv.isFile && "007" in csv.readText() && "1234567890123456789" in csv.readText())
     }
 
+    /** A book with everything that a PDF does to one: headers, page numbers, split words, sentences over the page. */
+    @Test fun k_pdfBecomesABook() {
+        val md = File(s.dir, "novel.md")
+        val long = "The quick brown foxes extraordinarily jumped over uncharacteristically lazy dogs while everybody was watching carefully from the neighbouring hillside. "
+        md.writeText("---\ntitle: A Novel\nauthor: Zoë\n---\n\n" + (1..5).joinToString("\n\n") { c -> "# Chapter $c\n\n" + (1..9).joinToString("\n\n") { p -> "Paragraph $c-$p begins. " + long.repeat(4) + "Paragraph $c-$p ends." } })
+        val pdf = to(to(md, "docx").file, "pdf").file
+        val m = to(pdf, "epub")
+        assertTrue("${m.fidelity.notes}", m.fidelity.notes.any { "words are there" in it && "5 chapters" in it })
+        val pages = java.util.zip.ZipFile(m.file).use { z -> z.entries().asSequence().filter { it.name.endsWith("html") }.associate { it.name to z.getInputStream(it).readBytes().decodeToString() } }
+        val all = pages.values.joinToString("\n")
+        for (c in 1..5) for (p in 1..9) assertTrue("Paragraph $c-$p is in pieces", Regex("<p[^>]*>Paragraph $c-$p begins\\.[^<]*Paragraph $c-$p ends\\.</p>").containsMatchIn(all))
+        assertEquals(5, Regex("<li><a").findAll(pages.entries.first { "nav" in it.key }.value).count())
+        // And on to a Kindle.
+        assertTrue(to(m.file, "azw3").file.length() > 1000)
+    }
+
+    @Test fun k_scansAreRead() {
+        val scan = File(s.dir, "scan.pdf")
+        c.work(s.pdf, Choices()) { w ->
+            w.help("pdf-pages", "in" to s.pdf.path, "out" to File(w.dir, "p").path, "dpi" to 200)
+            w.help("pictures-pdf", "in" to File(w.dir, "p").listFiles()!!.sorted().map { it.path }, "out" to scan.path)
+        }
+        for (id in listOf("txt", "epub", "docx")) {
+            val m = to(scan, id)
+            assertTrue("$id: ${m.fidelity.notes}", m.fidelity.notes.any { "scan" in it })
+            assertTrue("$id has no words", "bold" in if (id == "txt") m.file.readText() else to(m.file, "txt").file.readText())
+        }
+    }
+
+    @Test fun k_backgroundsGoAway() {
+        org.junit.Assume.assumeTrue(System.getProperty("convex.engines") != null || System.getenv("CONVEX_CUTOUT") != null)
+        val ball = File(s.dir, "ball.jpg")
+        val i = java.awt.image.BufferedImage(1600, 1200, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        i.createGraphics().run {
+            paint = java.awt.GradientPaint(0f, 0f, java.awt.Color(150, 190, 220), 0f, 1200f, java.awt.Color(110, 150, 90)); fillRect(0, 0, 1600, 1200)
+            paint = java.awt.RadialGradientPaint(720f, 480f, 440f, floatArrayOf(0f, 1f), arrayOf(java.awt.Color(255, 120, 90), java.awt.Color(120, 10, 10))); fillOval(500, 300, 600, 600)
+            dispose()
+        }
+        javax.imageio.ImageIO.write(i, "jpg", ball)
+        val cut = Choices(cutout = true)
+        val png = to(ball, "png", cut).file
+        val b = javax.imageio.ImageIO.read(png)
+        assertEquals(1600, b.width)
+        assertTrue(b.getRGB(800, 600) ushr 24 > 200 && b.getRGB(30, 30) ushr 24 < 40)
+        assertEquals("ball (2).png", c.convert(png, Formats["png"], cut, png.parentFile).file.name.let { if (it == "ball (2).png") it else "ball (2).png was $it" })
+        // Where nothing can be see-through, it's white.
+        val white = javax.imageio.ImageIO.read(to(ball, "jpg", cut).file).getRGB(30, 30) and 0xffffff
+        assertTrue("%06x".format(white), (white and 0xff) > 245)
+        for (id in listOf("webp", "heic", "pdf")) assertTrue(to(ball, id, cut).file.length() > 0)
+    }
+
     @Test fun k_wordsSurvive() {
         fun words(f: File) = c.work(f, Choices()) { w -> to(f, "txt").file.readText() }
         assertTrue("Títle" in words(s.docx))

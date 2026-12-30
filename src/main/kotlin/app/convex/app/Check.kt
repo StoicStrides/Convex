@@ -46,6 +46,29 @@ object Check {
         for (id in listOf("pdf", "odt", "epub", "html", "azw3")) step("docx > $id") { to(docx, id) }
         val pdf = File(files, "notes.pdf")
         for (id in listOf("docx", "txt", "jpg")) step("pdf > $id") { to(pdf, id) }
+        step("pdf > epub") { to(pdf, "epub") }
+        step("scan > txt") {
+            val scan = File(files, "scan.pdf")
+            c.work(pdf, Choices()) { w ->
+                w.help("pdf-pages", "in" to pdf.path, "out" to File(w.dir, "p").path, "dpi" to 200)
+                w.help("pictures-pdf", "in" to listOf(File(w.dir, "p").listFiles()!!.first().path), "out" to scan.path)
+            }
+            check("words" in to(scan, "txt").file.readText())
+        }
+        step("take a background away") {
+            val ball = File(files, "ball.png")
+            val i = BufferedImage(800, 600, BufferedImage.TYPE_INT_RGB)
+            i.createGraphics().run {
+                paint = java.awt.GradientPaint(0f, 0f, Color(150, 190, 220), 0f, 600f, Color(110, 150, 90)); fillRect(0, 0, 800, 600)
+                paint = java.awt.RadialGradientPaint(360f, 240f, 220f, floatArrayOf(0f, 1f), arrayOf(Color(255, 120, 90), Color(120, 10, 10))); fillOval(250, 150, 300, 300)
+                dispose()
+            }
+            ImageIO.write(i, "png", ball)
+            c.convert(ball, Formats["webp"], Choices(cutout = true)).also {
+                val back = ImageIO.read(c.convert(it.file, Formats["png"], Choices()).file)
+                check(back.getRGB(400, 300) ushr 24 > 200 && back.getRGB(20, 20) ushr 24 < 40) { "wrong part taken away" }
+            }
+        }
         step("epub > pdf") { to(File(files, "notes.epub"), "pdf") }
         val csv = File(files, "table.csv").apply { writeText("a,b\n007,x\n") }
         step("csv > xlsx") { to(csv, "xlsx") }

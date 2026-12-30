@@ -25,3 +25,7 @@ termcolor==3.4.0
 tomli_w==1.2.0
 trimesh==5.2.6
 typing_extensions==4.16.0
+onnxruntime==1.32.0
+flatbuffers==26.12.11
+protobuf==7.37.1
+packaging==26.4

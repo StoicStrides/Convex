@@ -29,6 +29,7 @@ object Pictures {
     private val srgb by lazy { ICC_Profile.getInstance(ColorSpace.CS_sRGB).data }
 
     fun plan(s: Source, to: Format, c: Choices): Plan? {
+        if (c.cutout) return cutout(s, to, c)
         val p = s.facts as? PictureFacts ?: return null
         val moves = p.frames > 1 && s.format.id in setOf("gif", "webp", "avif", "png")
         if (to.kind == Kind.Video) return if (moves) Media.moving(s, to, c) else null
@@ -62,6 +63,44 @@ object Pictures {
         if (whole) notes += "About a fifth smaller, and it can be turned back into the very same JPEG"
         val fidelity = Fidelity(loss, notes.filter(String::isNotEmpty))
         return Plan(to, fidelity, { w -> make(w, s, p, to, h, exact, whole, pages).also { if (h.details && !pages && (to.id == "tiff" || to.id == "heic" || s.format.id == "raw")) details(w, s.file, it) } }) { w, out -> check(w, s, p, to, fidelity, out, whole, pages) }
+    }
+
+    /** The model takes a lot of memory, so only one picture at a time goes through it. It uses the whole processor anyway. */
+    private val one = java.util.concurrent.Semaphore(1)
+
+    /** The same picture with nothing behind it, as a PNG that can become anything else. */
+    private fun cut(w: Work, s: Source): Source {
+        val p = s.facts as PictureFacts
+        val whole = make(w, s, p, Formats["png"], holds.getValue("png"), exact = false, whole = false, pages = false)
+        w.doing("Finding the background")
+        while (!one.tryAcquire(200, java.util.concurrent.TimeUnit.MILLISECONDS)) if (w.stopped) throw Stopped()
+        val out = w.fresh("png")
+        try {
+            w.help("cutout", "in" to whole.path, "out" to out.path)
+        } finally {
+            one.release()
+        }
+        return Source(out, Formats["png"], PictureFacts(p.width, p.height, 8, alpha = true, frames = 1, lossy = false, float = false, cmyk = false, glow = false))
+    }
+
+    private fun cutout(s: Source, to: Format, c: Choices): Plan? {
+        val p = s.facts as? PictureFacts ?: return null
+        if (to.kind == Kind.Video) return null
+        val clear = PictureFacts(p.width, p.height, 8, alpha = true, frames = 1, lossy = false, float = false, cmyk = false, glow = false)
+        val after = plan(Source(s.file, Formats["png"], clear), if (to.id == "png") Formats["tiff"] else to, c.copy(cutout = false)) ?: return null
+        val white = to.id == "pdf" || holds[to.id]?.alpha == false && to.id != "gif" && to.id != "xpm"
+        val notes = listOfNotNull(
+            if (white) "The background turns white, since ${to.name} can't be see-through. PNG and WebP can" else "The background becomes see-through",
+            "Look closely at hair and fine edges afterwards", "Only the first frame".takeIf { p.frames > 1 },
+        ) + after.fidelity.notes.filter { "See-through areas" !in it && "Checked" !in it }
+        val f = Fidelity(maxOf(Loss.Little, if (white) Loss.Little else after.fidelity.loss), notes)
+        return Plan(to, f, { w ->
+            val clean = cut(w, s)
+            val out = if (to.id == "png") clean.file else if (to.id == "pdf") together(w, listOf(clean), "pdf")
+                else make(w, clean, clean.facts as PictureFacts, to, holds.getValue(to.id), holds.getValue(to.id).exact && c.quality == Quality.Best, whole = false, pages = false)
+            if (to.id != "pdf" && holds.getValue(to.id).details) details(w, s.file, out)
+            out
+        }) { w, out -> if (to.id == "pdf") Papers.opens(w, out, "pdf") else if (w.run(w.tools.identify, "-ping", "-format", "%w\n", out.path).out.isBlank()) throw Failure("The new picture didn't open again afterwards, so it wasn't kept", ""); f }
     }
 
     private fun make(w: Work, s: Source, p: PictureFacts, to: Format, h: Holds, exact: Boolean, whole: Boolean, pages: Boolean): File {
@@ -186,6 +225,10 @@ object Pictures {
         val ready = all.mapIndexed { i, s ->
             if (w.stopped) throw Stopped()
             w.progress(i * 0.8f / all.size)
+            if (w.choices.cutout && s.facts is PictureFacts && s.file.parentFile != w.dir) {
+                val clean = cut(w, s)
+                return@mapIndexed if (to == "cbz") clean.file else make(w, clean, clean.facts as PictureFacts, Formats["png"], Holds(8, false, true, true), exact = true, whole = false, pages = false)
+            }
             val p = s.facts as PictureFacts
             val c = w.choices.quality
             val turned = s.format.id == "jpg" && w.run(w.tools.identify, "-format", "%[orientation]", w.plain(s.file, "jpg").path).out.trim() !in setOf("", "Undefined", "TopLeft")

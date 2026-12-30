@@ -163,6 +163,8 @@ data class Choices(
     val password: String? = null,
     /** Lets an NVIDIA graphics card do the video work: many times faster, for slightly bigger files. */
     val graphicsCard: Boolean = false,
+    /** Takes the background out of pictures, leaving only what they're of. */
+    val cutout: Boolean = false,
 )
 
 /** How much is lost on the way. */

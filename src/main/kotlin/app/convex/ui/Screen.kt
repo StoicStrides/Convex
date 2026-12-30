@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -246,6 +247,11 @@ private fun Targets(d: Desk, g: Group, startAll: Boolean) {
                 }
             }
             if (offers.size > shown.size) Push("All ${offers.size} formats", Modifier.fillMaxWidth()) { all = true }
+            if (g.kind == Kind.Image) Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Switch(g.cutout, "Remove the background") { d.cutout(g, it) }
+                Spacer(Modifier.width(10.dp))
+                Words(if (g.entries.size == 1) "Remove the background" else "Remove the backgrounds", size = 14.sp, bold = true)
+            }
             Spacer(Modifier.height(18.dp))
             g.offer?.let { o ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -363,6 +369,7 @@ private fun Results(d: Desk, act: Actions) {
                 for (l in Loss.entries) done.count { it.fidelity.loss == l }.takeIf { it > 0 }?.let { n ->
                     Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { LossMark(l, 12.dp); Spacer(Modifier.width(8.dp)); Words(if (all.size == 1) l.title else "%,d ${l.title.lowercase()}".format(n), bold = true, color = t.of(l)) }
                 }
+                if (done.size == 1) Preview(done.first().file)
                 if (done.size == 1) done.first().fidelity.notes.forEach { Words(it, Modifier.padding(top = 4.dp), color = t.soft) }
                 Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(10.dp)) {
                     if (done.size == 1) Push("Open") { act.open(done.first().file) }
@@ -390,6 +397,34 @@ private fun Results(d: Desk, act: Actions) {
         }
         if (!d.converting) Link("Make something else from the same files", Modifier.offset(x = (-8).dp).padding(top = 14.dp), act = d::again)
     }
+}
+
+/** A look at a finished picture. Whatever is see-through shows the squares behind it. */
+@Composable
+private fun Preview(f: File) {
+    val t = LocalTone.current
+    val picture by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, f) {
+        value = if (f.extension.lowercase() !in setOf("png", "jpg", "webp") || f.length() > 60_000_000) null
+            else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { small(f) }.getOrNull() }
+    }
+    val p = picture ?: return
+    Canvas(Modifier.padding(top = 14.dp).heightIn(max = 190.dp).aspectRatio(p.width.toFloat() / p.height, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(14.dp))) {
+        val s = 9.dp.toPx()
+        drawRect(if (t.dark) Color(0xFF3A3344) else Color(0xFFFFFFFF))
+        for (y in 0..(size.height / s).toInt()) for (x in 0..(size.width / s).toInt()) if ((x + y) % 2 == 0) drawRect(if (t.dark) Color(0xFF4B4357) else Color(0xFFE2DCEB), Offset(x * s, y * s), Size(s, s))
+        drawImage(p, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+    }
+}
+
+/** Made small before it's drawn, so that a huge photo doesn't stay in memory. */
+private fun small(f: File): androidx.compose.ui.graphics.ImageBitmap = org.jetbrains.skia.Image.makeFromEncoded(f.readBytes()).use { i ->
+    val k = minOf(1f, 760f / maxOf(i.width, i.height))
+    val w = (i.width * k).toInt().coerceAtLeast(1)
+    val h = (i.height * k).toInt().coerceAtLeast(1)
+    val to = org.jetbrains.skia.Bitmap().apply { allocN32Pixels(w, h) }
+    i.scalePixels(to.peekPixels()!!, org.jetbrains.skia.FilterMipmap(org.jetbrains.skia.FilterMode.LINEAR, org.jetbrains.skia.MipmapMode.LINEAR), false)
+    to.setImmutable()
+    to.asComposeImageBitmap()
 }
 
 // ---------------------------------------------------------------- Watched folders
@@ -514,7 +549,7 @@ private fun SettingsPage(d: Desk, act: Actions, version: String) {
         Line("Moving light", "Lets the light behind the glass drift. It stops by itself when you're not using Convex.") { Switch(s.drifts, "Moving light") { d.change(s.copy(drifts = it)) } }
         Line("Theme", "Light or dark") { Choose(Theme.entries, s.theme, { it.title }) { d.change(s.copy(theme = it)) } }
         Words("Everything happens on this computer. Convex never goes online and never sends anything anywhere.", Modifier.padding(top = 18.dp), color = t.soft, size = 13.sp)
-        Words("Convex $version, built on FFmpeg, ImageMagick, LibreOffice, Calibre, Pandoc, 7-Zip, ExifTool, libjxl, MuPDF and Python. Their licences are in Convex's folder.", Modifier.padding(top = 6.dp, bottom = 28.dp), color = t.soft, size = 13.sp)
+        Words("Convex $version, built on FFmpeg, ImageMagick, LibreOffice, Calibre, Pandoc, 7-Zip, ExifTool, libjxl, MuPDF, Tesseract, BiRefNet and Python. They're all inside, so nothing else needs installing. Their licences are in Convex's folder.", Modifier.padding(top = 6.dp, bottom = 28.dp), color = t.soft, size = 13.sp)
     }
 }
 

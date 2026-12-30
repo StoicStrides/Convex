@@ -14,6 +14,9 @@ Convex carries these programs with it, unchanged, and runs them as separate prog
 | ExifTool | Photo details | GPL or Artistic | https://exiftool.org |
 | Python | Runs the helper | PSF | https://www.python.org |
 | PyMuPDF | PDFs | AGPL 3 | https://github.com/pymupdf/PyMuPDF |
+| Tesseract's language data | Reading scans | Apache 2.0 | https://github.com/tesseract-ocr/tessdata_fast |
+| BiRefNet, by ZhengPeng7 | Finding the background in pictures | MIT | https://github.com/ZhengPeng7/BiRefNet |
+| ONNX Runtime | Runs BiRefNet | MIT | https://github.com/microsoft/onnxruntime |
 | pdf2docx, fontTools, trimesh, openpyxl, OpenCV, Pillow, pillow-heif, lxml, NumPy and others | PDFs to Word, fonts, 3D models, tables, HEIC | See `engines/python/lib/*.dist-info` | https://pypi.org |
 
 The fonts are Bricolage Grotesque and Hanken Grotesk, under the SIL Open Font License.

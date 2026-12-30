@@ -32,6 +32,9 @@ EX=$(curl -sSfL --retry 4 https://exiftool.org/ver.txt); curl -sSfL --retry 4 -o
 JXL=$(gh release view -R libjxl/libjxl --json tagName -q .tagName); gh release view "$JXL" -R libjxl/libjxl --json assets -q '.assets[].name' | grep -i win || true
 release libjxl/libjxl "$JXL" "jxl-x64-windows-static.zip"; mv jxl-x64-windows-static.zip "jxl-$JXL-x64-windows-static.zip"; known "jxl-$JXL-x64-windows-static.zip"
 
+release danielgatis/rembg v0.0.0 BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx; known BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx
+for l in eng fra deu spa ita por nld; do curl -sSfL --retry 4 -O "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$l.traineddata"; known "$l.traineddata"; done
+
 echo "Unpacking"
 7z x -y -omagick "ImageMagick-$IM-portable-Q16-HDRI-$IMA.7z" >/dev/null; mkdir -p "$OUT/magick" "$OUT/jxl" "$OUT/exiftool"; cp magick/magick.exe magick/*.xml magick/*.txt magick/*.icc "$OUT/magick/" 2>/dev/null || true; [ -f "$OUT/magick/magick.exe" ]
 7z x -y -ojx jxl-*.zip >/dev/null; for x in cjxl.exe djxl.exe; do cp "$(find jx -name $x -print -quit)" "$OUT/jxl/"; done
@@ -54,7 +57,16 @@ printf 'python313.zip\r\n.\r\nlib\r\n' > "$OUT/python/python313._pth"
 if [ "$PYA" = arm64 ]; then grep -v '^cascadio' "$HERE/requirements.txt" > "$T/wanted.txt"; else cp "$HERE/requirements.txt" "$T/wanted.txt"; fi
 python -m pip install -q --no-deps --only-binary=:all: --platform "$WHEEL" --python-version 3.13 --implementation cp --abi cp313 --abi abi3 --abi none \
   --target "$OUT/python/lib" -r "$T/wanted.txt"
-cp "$HERE/helper.py" "$OUT/python/"
+cp "$HERE/helper.py" "$HERE/book.py" "$OUT/python/"; mv BiRefNet-*.onnx "$OUT/python/cutout.onnx"; mkdir -p "$OUT/python/tessdata"; mv ./*.traineddata "$OUT/python/tessdata/"
+# Pieces of Windows that programs expect, but that a new PC doesn't have. Each converter gets its own copy.
+VS=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath)
+runtime() { # x64 or arm64, folder
+  local from; from=$(ls -d "$(cygpath "$VS")"/VC/Redist/MSVC/*/"$1" | sort -V | tail -1)
+  for f in "$from"/Microsoft.VC*.CRT/*.dll "$from"/Microsoft.VC*.OpenMP/*.dll; do [ -e "$2/$(basename "$f")" ] || cp "$f" "$2/"; done
+}
+N=x64; [ "${RUNNER_ARCH:-X64}" = ARM64 ] && N=arm64
+for d in office/program ffmpeg magick sevenzip python calibre calibre/app/bin; do [ -d "$OUT/$d" ] && runtime $N "$OUT/$d"; done
+for d in pandoc jxl exiftool; do runtime x64 "$OUT/$d"; done
 find "$OUT/python/lib" -type d \( -name tests -o -name test -o -name __pycache__ \) -prune -exec rm -rf {} +
 rm -rf "$T"
 du -sm "$OUT"/*
