@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Collects the converters that Convex carries, for the kind of Windows PC this runs on, into the folder
+# named by $1. Only the build runs this. The finished app never downloads anything.
+set -euo pipefail
+OUT=$1; HERE=$(cd "$(dirname "$0")" && pwd)
+LO=26.8.3; CAL=9.21.0; IM=7.1.2-39; PAN=3.15; SZ=2607; PY=3.13.11; FF=n9.1
+if [ "${RUNNER_ARCH:-X64}" = ARM64 ]; then
+  LODIR=aarch64; LOARCH=aarch64; CALF=calibre-arm64-$CAL.msi; IMA=arm64; FFA=winarm64; SZA=arm64; PYA=arm64; WHEEL=win_arm64
+else
+  LODIR=x86_64; LOARCH=x86-64; CALF=calibre-64bit-$CAL.msi; IMA=x64; FFA=win64; SZA=x64; PYA=amd64; WHEEL=win_amd64
+fi
+T=$(mktemp -d); mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); cd "$T"
+
+release() { gh release download "$2" -R "$1" -p "$3"; } # repo, tag, file
+known() { # file: stops the build if a download isn't the one that was checked before
+  local want; want=$(grep " $1\$" "$HERE/checksums.txt" | cut -d' ' -f1 || true)
+  local got; got=$(sha256sum "$1" | cut -d' ' -f1)
+  if [ -z "$want" ]; then echo "::warning title=Not pinned::$got $1"; elif [ "$want" != "$got" ]; then echo "::error::$1 has changed: $got"; exit 1; fi
+}
+unmsi() { MSYS_NO_PATHCONV=1 msiexec.exe /a "$(cygpath -w "$PWD/$1")" /qn "TARGETDIR=$(cygpath -w "$PWD/$2")"; rm -f "$2"/*.msi; }
+
+release kovidgoyal/calibre "v$CAL" "$CALF"; known "$CALF"
+release ImageMagick/ImageMagick "$IM" "ImageMagick-$IM-portable-Q16-HDRI-$IMA.7z"; known "ImageMagick-$IM-portable-Q16-HDRI-$IMA.7z"
+release jgm/pandoc "$PAN" "pandoc-$PAN-windows-x86_64.zip"; known "pandoc-$PAN-windows-x86_64.zip"
+release ip7z/7zip "${SZ:0:2}.${SZ:2}" "7z$SZ-$SZA.exe"; known "7z$SZ-$SZA.exe"
+release BtbN/FFmpeg-Builds latest "ffmpeg-$FF-latest-$FFA-gpl-shared-${FF#n}.zip"
+curl -sSfL --retry 4 -o office.msi "https://download.documentfoundation.org/libreoffice/stable/$LO/win/$LODIR/LibreOffice_${LO}_Win_$LOARCH.msi"
+mv office.msi "LibreOffice_${LO}_Win_$LOARCH.msi"; known "LibreOffice_${LO}_Win_$LOARCH.msi"
+curl -sSfL --retry 4 -O "https://www.python.org/ftp/python/$PY/python-$PY-embed-$PYA.zip"; known "python-$PY-embed-$PYA.zip"
+
+echo "Unpacking"
+7z x -y -omagick "ImageMagick-$IM-portable-Q16-HDRI-$IMA.7z" >/dev/null; mkdir -p "$OUT/magick"; cp -r magick/* "$OUT/magick/"
+7z x -y -osz "7z$SZ-$SZA.exe" >/dev/null; mkdir -p "$OUT/sevenzip"; cp sz/7z.exe sz/7z.dll sz/License.txt "$OUT/sevenzip/"
+7z e -y -r -opan "pandoc-$PAN-windows-x86_64.zip" pandoc.exe COPYRIGHT.txt >/dev/null; mkdir -p "$OUT/pandoc"; cp pan/* "$OUT/pandoc/"
+7z x -y -off ffmpeg-*.zip >/dev/null; mkdir -p "$OUT/ffmpeg"; cp ff/*/bin/*.dll ff/*/bin/ffmpeg.exe ff/*/bin/ffprobe.exe ff/*/LICENSE.txt "$OUT/ffmpeg/"
+unmsi "$CALF" cal; C=$(dirname "$(find cal -name ebook-convert.exe -print -quit)"); cp -r "$C" "$OUT/calibre"
+unmsi "LibreOffice_${LO}_Win_$LOARCH.msi" lo; L=$(dirname "$(dirname "$(find lo -name soffice.com -print -quit)")")
+mkdir -p "$OUT/office"; for d in program share presets; do [ -d "$L/$d" ] && cp -r "$L/$d" "$OUT/office/"; done
+cp "$L"/LICENSE* "$L"/license* "$L"/NOTICE "$OUT/office/" 2>/dev/null || true
+F=$(find lo -type d -name Fonts -print -quit); [ -n "$F" ] && mkdir -p "$OUT/office/share/fonts/truetype" && cp "$F"/* "$OUT/office/share/fonts/truetype/"
+rm -rf "$OUT/office/share/gallery" "$OUT/office/share/template" "$OUT/office/share/wizards" "$OUT/office/share/extensions"
+mkdir -p "$OUT/python"; 7z x -y -o"$OUT/python" "python-$PY-embed-$PYA.zip" >/dev/null
+printf 'python313.zip\r\n.\r\nlib\r\n' > "$OUT/python/python313._pth"
+python -m pip install -q --no-deps --only-binary=:all: --platform "$WHEEL" --python-version 3.13 --implementation cp --abi cp313 --abi abi3 --abi none \
+  --target "$OUT/python/lib" -r "$HERE/requirements.txt"
+cp "$HERE/helper.py" "$OUT/python/"
+find "$OUT/python/lib" -type d \( -name tests -o -name test -o -name __pycache__ \) -prune -exec rm -rf {} +
+rm -rf "$T"
+du -sm "$OUT"/*

@@ -1,0 +1,33 @@
+name: Collect the converters
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [engines/fetch.sh, engines/requirements.txt, engines/checksums.txt, .github/workflows/engines.yml]
+permissions:
+  contents: read
+jobs:
+  collect:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13" }
+      - run: bash engines/fetch.sh "$RUNNER_TEMP/engines"
+      - name: Try each one
+        run: |
+          set +e +o pipefail; cd "$RUNNER_TEMP/engines"
+          magick/magick.exe -version | sed -n '1p;/Delegates/p'
+          magick/magick.exe -list format | grep -E '^ +(HEIC|AVIF|JXL|SVG|DNG|CR3|WEBP|JP2|EXR|PSD|PDF|QOI|DDS|HDR|ICO|XCF|TGA|JFIF|PCX|WMF|EMF|APNG|FITS|DICOM|DCM|JPEG|TIFF|PNG|GIF|BMP|PNM|SGI|XPM|RAS)\*? '
+          ffmpeg/ffmpeg.exe -hide_banner -encoders | awk '{print $2}' | grep -E '^(lib|flac|alac|aac|prores|ffv1|wavpack|wma|wmv|dnx|mpeg|ac3|eac3|tta|dca)' | tr '\n' ' '; echo
+          pandoc/pandoc.exe --version | head -1; sevenzip/7z.exe | head -2; calibre/ebook-convert.exe --version | head -1
+          find calibre -maxdepth 3 -iname 'pdf*.exe'
+          echo hello > t.txt; time timeout 300 office/program/soffice.com "-env:UserInstallation=file:///$(cygpath -m "$PWD")/../prof" --headless --convert-to pdf t.txt; ls -la t.pdf
+          python/python.exe -c "import sys;print(sys.version);import pymupdf,pdf2docx,fontTools,brotli,trimesh,openpyxl,msoffcrypto,yaml,tomli_w,collada,cascadio;print('python fine')"
