@@ -137,6 +137,7 @@ class EverythingTest {
         fun words(f: File) = c.work(f, Choices()) { w -> to(f, "txt").file.readText() }
         assertTrue("Títle" in words(s.docx))
         assertTrue("bold" in words(s.pdf))
+        assertTrue("PDFs lose their pictures", java.util.zip.ZipFile(to(s.pdf, "htmlz").file).use { z -> z.entries().asSequence().any { it.name.endsWith(".jpg") || it.name.endsWith(".jpeg") || it.name.endsWith(".png") } })
         val plain = c.convert(s.txt, Formats["docx"], Choices()).file
         val t = words(plain)
         for (x in listOf("* with # symbols_and_things", "1. not a list", "<b>not bold</b> & é")) assertTrue("$x is missing from $t", x in t)

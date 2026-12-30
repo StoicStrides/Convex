@@ -19,13 +19,21 @@ $running = Get-Process Convex -ErrorAction SilentlyContinue
 $title = ($running | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowTitle
 if ($title -ne 'Convex') { Fail "The window didn't open: running=$($running.Count) title='$title'" }
 
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+function Photo($name) {
+    $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height
+    $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $g.Dispose()
+    $b.Save("$PWD\$name.png"); $b.Dispose()
+}
+Photo 'window-empty'
+
 $key = 'HKCU:\Software\Classes\SystemFileAssociations\.png\shell\Convex\shell\0jpg\command'
 if (-not (Test-Path $key)) { Fail 'The right-click menu is missing' }
 $command = (Get-Item $key).GetValue('')
 Write-Output "Menu: $command"
 $pics = "$env:RUNNER_TEMP\right click"
 New-Item -ItemType Directory -Force $pics | Out-Null
-Add-Type -AssemblyName System.Drawing
 1..12 | ForEach-Object { $b = New-Object System.Drawing.Bitmap 300,200; $b.Save("$pics\photo $_.png"); $b.Dispose() }
 # The way that Windows does it: once for each file, all at the same moment.
 $began = Get-Date
@@ -35,7 +43,8 @@ while (((Get-Date) - $began).TotalSeconds -lt 90) { $n = (Get-ChildItem "$pics\*
 if ($n -ne 12) { Fail "Only $n of 12 came out of the right-click menu" }
 Write-Output "::notice title=Right-click::12 pictures in $([math]::Round(((Get-Date) - $began).TotalSeconds, 1)) seconds"
 
-Start-Sleep 2
+Start-Sleep 3
+Photo 'window-done'
 $used = Get-Process Convex | Measure-Object WorkingSet64 -Sum
 Write-Output "::notice title=At rest::$([math]::Round($used.Sum / 1MB)) MB of memory"
 Get-NetTCPConnection -OwningProcess (Get-Process Convex).Id -ErrorAction SilentlyContinue | Where-Object RemoteAddress -notin '0.0.0.0','::','127.0.0.1','::1' | ForEach-Object { Fail "It went online: $($_.RemoteAddress)" }

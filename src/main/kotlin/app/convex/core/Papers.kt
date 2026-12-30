@@ -117,7 +117,6 @@ object Papers {
         for (to in books) {
             add("docx", to, 9, Loss.Little, "Each heading becomes a chapter") { w, f -> book(w, f, to) }
             add("html", to, 9, Loss.Little, null) { w, f -> book(w, f, to) }
-            add("pdf", to, 40, Loss.Some, "Words are taken off the pages and laid out again, so check it") { w, f -> readable(w, f); book(w, f, to) }
         }
         add("html", "pdf", 9, Loss.Little, "Laid out for paper") { w, f -> book(w, f, "pdf") }
         // PDFs
@@ -206,7 +205,8 @@ object Papers {
             val (cost, way) = queue.poll() ?: return null
             val at = way.last().to
             if (at == to) return way
-            if (at == from || way.size >= 4 || (best[at] ?: Int.MAX_VALUE) <= cost) continue
+            // Plain text is the end of the line: pictures and headings can't be got back out of it.
+            if (at == from || at == "txt" || way.size >= 4 || (best[at] ?: Int.MAX_VALUE) <= cost) continue
             best[at] = cost
             steps[at]?.forEach { queue += cost + it.cost + 3 to way + it }
         }
