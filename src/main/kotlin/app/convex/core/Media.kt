@@ -249,7 +249,8 @@ object Media {
                 "alac" -> words += listOf("-c:a", "alac", "-sample_fmt", if (deep <= 16) "s16p" else "s32p")
                 "wav", "caf" -> words += listOf("-c:a", if (floats && a.exact) "pcm_f32le" else if (deep <= 16) "pcm_s16le" else if (deep <= 24) "pcm_s24le" else "pcm_s32le")
                 "aiff", "au" -> words += listOf("-c:a", if (deep <= 16) "pcm_s16be" else "pcm_s24be")
-                "wv" -> words += listOf("-c:a", "wavpack", "-sample_fmt", if (floats && a.exact) "fltp" else if (deep <= 16) "s16p" else "s32p") + if (deep in 17..24 && !(floats && a.exact)) listOf("-bits_per_raw_sample", "24") else emptyList()
+                // Squeezed sound is unpacked to decimals, which WavPack can hold just as they are.
+                "wv" -> words += listOf("-c:a", "wavpack", "-sample_fmt", if (!a.exact || floats) "fltp" else if (deep <= 16) "s16p" else "s32p")
                 "tta" -> words += listOf("-c:a", "tta", "-sample_fmt", if (deep <= 16) "s16" else "s32")
             }
             if (a.dsd) lose(Loss.Little, "DSD becomes 24-bit at 176.4 kHz, which nobody can tell apart")
