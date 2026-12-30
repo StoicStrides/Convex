@@ -103,7 +103,7 @@ object Papers {
             add(from, to, if (to == "tex" || to == "typ") 11 else 10, if (rich) Loss.Some else Loss.Little, if (rich) WORDS else null) { w, f -> pandoc(w, f, reader, writer, to) }
         }
         for ((from, reader) in markup) if (from != "adoc" && from != "rtf") add(from, "txt", 9, Loss.Some, "Only the words") { w, f -> pandoc(w, f, reader, "plain", "txt") }
-        for (to in listOf("docx", "odt", "rtf", "html", "epub", "md")) add("txt", to, 10, Loss.None, null) { w, f -> pandoc(w, paragraphs(w, f), "commonmark+hard_line_breaks", markup.getValue(to), to) }
+        for (to in markup.keys) add("txt", to, 10, Loss.None, null) { w, f -> pandoc(w, paragraphs(w, f), "commonmark+hard_line_breaks", markup.getValue(to), to) }
         // Ebooks
         for (from in books + "odd-ebook") for (to in books) {
             val modern = to in setOf("epub", "azw3")

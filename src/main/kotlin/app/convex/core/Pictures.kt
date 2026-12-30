@@ -38,8 +38,7 @@ object Pictures {
         val notes = mutableListOf<String>()
         var loss = Loss.None
         fun lose(how: Loss, why: String) {
-            if (how > loss) loss = how
-            notes += why
+            if (how > loss) { loss = how; notes.add(0, why) } else notes += why
         }
         val exact = h.exact && c.quality == Quality.Best
         // A JPEG fits inside a JPEG XL whole, and can be taken back out again unchanged.
@@ -62,7 +61,7 @@ object Pictures {
         if (exact && p.lossy && loss == Loss.None && !whole) notes += "Nothing is lost, but the file will be bigger"
         if (whole) notes += "About a fifth smaller, and it can be turned back into the very same JPEG"
         val fidelity = Fidelity(loss, notes.filter(String::isNotEmpty))
-        return Plan(to, fidelity, { w -> make(w, s, p, to, h, exact, whole, pages).also { if (h.details && !pages && (to.id == "tiff" || s.format.id == "raw")) details(w, s.file, it) } }) { w, out -> check(w, s, p, to, fidelity, out, whole, pages) }
+        return Plan(to, fidelity, { w -> make(w, s, p, to, h, exact, whole, pages).also { if (h.details && !pages && (to.id == "tiff" || to.id == "heic" || s.format.id == "raw")) details(w, s.file, it) } }) { w, out -> check(w, s, p, to, fidelity, out, whole, pages) }
     }
 
     private fun make(w: Work, s: Source, p: PictureFacts, to: Format, h: Holds, exact: Boolean, whole: Boolean, pages: Boolean): File {
@@ -106,7 +105,7 @@ object Pictures {
         return if (pages) target.parentFile else out
     }
 
-    /** The date, place and camera, for the two cases where they don't come across by themselves. */
+    /** The date, place and camera, for the cases where they don't come across by themselves. */
     private fun details(w: Work, from: File, to: File) {
         w.run(w.tools.exif ?: return, "-q", "-q", "-m", "-overwrite_original", "-TagsFromFile", w.plain(from, from.extension.ifEmpty { "dat" }).path, "-EXIF:all", "-GPS:all", "-IPTC:all", "-XMP-dc:all", "-XMP-xmp:all",
             "-XMP-photoshop:all", "--ThumbnailImage", "--PreviewImage", "--IFD0:ImageWidth", "--IFD0:ImageHeight", "--Compression", "--ColorSpace", "-IFD0:Orientation#=1", to.path)

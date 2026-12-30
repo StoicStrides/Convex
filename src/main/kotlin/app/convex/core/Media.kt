@@ -15,7 +15,7 @@ object Media {
         "mov" to Box(setOf("h264", "hevc", "prores", "mpeg4", "dnxhd", "mjpeg"), setOf("aac", "mp3", "ac3", "eac3", "alac", "pcm_s16be", "pcm_s24be") + pcm, "mov_text", "mov", "-movflags", "+faststart", "-strict", "-2"),
         "mkv" to Box(setOf("*"), setOf("*"), "srt", "matroska"),
         "webm" to Box(setOf("vp8", "vp9", "av1"), setOf("opus", "vorbis"), "webvtt", "webm"),
-        "avi" to Box(setOf("mpeg4", "mjpeg", "msmpeg4v3", "msmpeg4v2", "h264"), setOf("mp3", "ac3", "mp2", "pcm_s16le"), null, "avi"),
+        "avi" to Box(setOf("mpeg4", "mjpeg", "msmpeg4v3", "msmpeg4v2"), setOf("mp3", "ac3", "mp2", "pcm_s16le"), null, "avi"),
         "wmv" to Box(setOf("wmv1", "wmv2", "wmv3", "vc1"), setOf("wmav1", "wmav2", "wmapro"), null, "asf"),
         "mpg" to Box(setOf("mpeg1video", "mpeg2video"), setOf("mp2", "ac3"), null, "vob"),
         "ts" to Box(setOf("h264", "hevc", "mpeg2video"), setOf("aac", "ac3", "eac3", "mp2", "mp3", "dts"), null, "mpegts"),
@@ -49,8 +49,7 @@ object Media {
         val notes = mutableListOf<String>()
         var loss = Loss.None
         fun lose(how: Loss, why: String) {
-            if (how > loss) loss = how
-            if (why.isNotEmpty()) notes += why
+            if (how > loss) { loss = how; notes.add(0, why) } else notes += why
         }
         // On anything but "Small", a track that fits goes across as it is, bit for bit.
         val keepVideo = ("*" in box.video || v.codec in box.video) && c.quality != Quality.Small &&
@@ -178,7 +177,12 @@ object Media {
             "It's long, so the file will be huge".takeIf { m.seconds > 45 },
         )
         val f = Fidelity(Loss.Some, notes)
-        return Plan(to, f, { w -> frames(w, s.file, m.seconds, to, minOf(fps.toDouble(), v.fps.takeIf { it > 0 } ?: 25.0), wide, c, emptyList()) }) { w, out -> check(w, s, m, out, f, copied = false) }
+        return Plan(to, f, { w -> frames(w, s.file, m.seconds, to, minOf(fps.toDouble(), v.fps.takeIf { it > 0 } ?: 25.0), wide, c, emptyList()) }) { w, out ->
+            // The video converter can make a moving WebP, but it can't open one.
+            if (gif) check(w, s, m, out, f, copied = false)
+            else if (w.run(w.tools.identify, "-ping", "-format", "%w\n", out.path).out.lines().count(String::isNotEmpty) < 1) throw Failure("The new picture didn't open again afterwards, so it wasn't kept", "")
+            else f
+        }
     }
 
     private fun frames(w: Work, file: File, seconds: Double, to: Format, fps: Double, wide: Int, c: Choices, head: List<String>): File {
@@ -211,7 +215,7 @@ object Media {
             val out = w.fresh(to.ending)
             ffmpeg(w, m.seconds, local + listOf("-i", file.path, "-map", "0:v:0") + pictureFor(w, to.id, v, c) + box.more + listOf("-f", box.muxer), out)
             out
-        }) { w, out -> Look.media(w, out).let { if (it.video.isEmpty()) throw Failure("The new video didn't open again afterwards, so it wasn't kept", "") }; f }
+        }) { w, out -> if (to.id != "webpv" && Look.media(w, out).video.isEmpty()) throw Failure("The new video didn't open again afterwards, so it wasn't kept", ""); f }
     }
 
     // ------------------------------------------------------------ Sound
@@ -224,8 +228,7 @@ object Media {
         val notes = mutableListOf<String>()
         var loss = Loss.None
         fun lose(how: Loss, why: String) {
-            if (how > loss) loss = how
-            notes += why
+            if (how > loss) { loss = how; notes.add(0, why) } else notes += why
         }
         val ring = to.id == "m4r"
         val copy = sameSound[to.id] == a.codec && (c.quality != Quality.Small || to.id in exactSound)

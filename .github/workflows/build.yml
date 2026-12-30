@@ -1,0 +1,96 @@
+name: Build Convex
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, arch: x64 }
+          - { os: windows-11-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Converters from last time
+        id: engines
+        uses: actions/cache@v4
+        with:
+          path: engines-ready
+          key: engines-${{ matrix.arch }}-${{ hashFiles('engines/fetch.sh', 'engines/requirements.txt', 'engines/checksums.txt') }}
+      - name: Collect the converters
+        if: steps.engines.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash engines/fetch.sh engines-ready
+
+      - name: Test with the real converters
+        shell: bash
+        run: |
+          cp engines/helper.py engines-ready/python/helper.py
+          ./gradlew --console=plain test "-Dconvex.engines=$(cygpath -m "$PWD/engines-ready")" > test.log 2>&1 || { grep -vE '^\s+at |^$' test.log | tail -60; exit 1; }
+      - name: Say how the tests went
+        if: always()
+        shell: bash
+        run: python .github/failed-tests.py build/test-results
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ matrix.arch }}
+          path: build/samples/report.txt
+          if-no-files-found: ignore
+
+      - name: Put the program together
+        shell: bash
+        run: |
+          ./gradlew --console=plain -q createDistributable
+          D=build/compose/binaries/main/app/Convex
+          [ -f "$D/Convex.exe" ]
+          mkdir -p "$D/licences"; cp src/main/resources/fonts/LICENSE-*.txt THIRD-PARTY.md "$D/licences/"
+          mv engines-ready "$D/engines"
+          # Any Windows can run this as it is, on either kind of processor.
+          MSYS_NO_PATHCONV=1 /c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe /nologo /optimize /target:winexe /platform:anycpu "/win32icon:icons\\convex.ico" "/out:$(cygpath -w "$D/ConvexSend.exe")" "launcher\\ConvexSend.cs"
+          du -sm "$D"; du -sm "$D"/engines/*/* "$D"/engines/*/*/* | sort -rn | awk '$1>14' | head -45
+
+      - name: Make the installer
+        shell: bash
+        run: |
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          MSYS_NO_PATHCONV=1 "$ISCC" /Qp "/DVersion=1.0.$GITHUB_RUN_NUMBER" "/DArch=${{ matrix.arch }}" "/DFrom=build\\compose\\binaries\\main\\app\\Convex" installer.iss
+          ls -la installer
+
+      # Installs it the way a person would, then makes sure that everything in it works.
+      - name: Install it and try it
+        shell: pwsh
+        run: ./.github/try-it.ps1
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Convex-Windows-${{ matrix.arch }}
+          path: installer/*.exe
+          compression-level: 0

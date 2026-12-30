@@ -55,12 +55,12 @@ object Archives {
 
     fun plan(to: Format, s: Source): Plan? {
         if (to.kind == Kind.Archive) {
-            val f = Fidelity(Loss.None)
-            return Plan(to, f, { w ->
+            var before = emptyMap<String, Long>()
+            return Plan(to, Fidelity(Loss.None), { w ->
                 w.doing("Unpacking")
                 val d = unpack(w, s.file)
                 w.doing("Packing")
-                repack(w, d, to.id, w.stem.replace(Regex("[^\\w .\\-]"), "_")).also { w.beside = null; before = sums(d) }
+                repack(w, d, to.id, w.stem.replace(Regex("[^\\w .\\-]"), "_")).also { before = sums(d) }
             }) { w, out ->
                 w.doing("Checking")
                 val now = sums(unpack(w, out))
@@ -69,10 +69,11 @@ object Archives {
             }
         }
         if (s.kind != Kind.Comic || to.kind != Kind.Comic) return null
+        var count = 0
         return Plan(to, Fidelity(Loss.None), { w ->
             val pages = pages(w, s.file)
             count = pages.size
-            if (to.id == "cb7") repack(w, File(w.freshDir(), "").also { d -> pages.forEachIndexed { i, p -> link(p, File(d, "${number(i, pages.size)}.${p.extension}")) } }, "7z", w.stem)
+            if (to.id == "cb7") repack(w, w.freshDir().also { d -> pages.forEachIndexed { i, p -> link(p, File(d, "${number(i, pages.size)}.${p.extension}")) } }, "7z", w.stem)
             else w.fresh("cbz").also { comic(w, pages, it) }
         }) { w, out ->
             val now = pages(w, out).size
@@ -80,16 +81,6 @@ object Archives {
             Fidelity(Loss.None, listOf("Checked: all $now pages are there"))
         }
     }
-
-    // Each conversion makes its own plan, so these belong to one conversion only.
-    private val kept = ThreadLocal<Map<String, Long>>()
-    private var before: Map<String, Long>
-        get() = kept.get() ?: emptyMap()
-        set(v) = kept.set(v)
-    private val counted = ThreadLocal<Int>()
-    private var count: Int
-        get() = counted.get() ?: 0
-        set(v) = counted.set(v)
 
     /** What's in every file, so that two folders can be compared. */
     fun sums(d: File): Map<String, Long> = files(d).associate { f ->

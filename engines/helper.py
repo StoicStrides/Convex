@@ -155,7 +155,7 @@ def pictures_pdf(a):
 
 
 def heic(a):
-    """A picture into HEIC, with its date, place and colour profile. More than 8 bits becomes 10."""
+    """A picture into HEIC, with its colour profile. More than 8 bits becomes 10."""
     import warnings
     warnings.simplefilter("ignore")
     import cv2
@@ -165,9 +165,6 @@ def heic(a):
     Image.MAX_IMAGE_PIXELS = None
     with Image.open(a["in"]) as picture:
         info = dict(picture.info)
-    exif = info.get("exif")
-    if isinstance(exif, str):
-        exif = None
     pixels = cv2.imdecode(numpy.fromfile(a["in"], dtype=numpy.uint8), cv2.IMREAD_UNCHANGED | cv2.IMREAD_IGNORE_ORIENTATION)
     if pixels.ndim == 2:
         pixels = cv2.cvtColor(pixels, cv2.COLOR_GRAY2BGR)
@@ -182,8 +179,6 @@ def heic(a):
     if info.get("icc_profile"):
         made[0].info["icc_profile"] = info["icc_profile"]
         made[0].info["icc_profile_type"] = "prof"
-    if exif:
-        made[0].info["exif"] = exif
     made.save(a["out"], quality=a["quality"])
 
 

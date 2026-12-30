@@ -1,0 +1,50 @@
+# Installs Convex, has it check itself, opens it, converts a file from the right-click menu, and takes it off again.
+$ErrorActionPreference = 'Stop'
+function Fail($why) { Write-Output "::error title=Trying it::$why"; exit 1 }
+$setup = Get-ChildItem installer/*.exe | Select-Object -First 1
+$p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$PWD\install.log" -Wait -PassThru
+if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 30; Fail "Install failed: $($p.ExitCode)" }
+$home1 = "$env:LOCALAPPDATA\Programs\Convex"
+$exe = "$home1\Convex.exe"
+if (-not (Test-Path $exe)) { Fail "Not installed at $exe" }
+
+$dir = "$env:RUNNER_TEMP\convex check"
+$p = Start-Process $exe -ArgumentList '--check',"`"$dir`"" -Wait -PassThru
+Get-Content "$dir\check.txt" -Encoding UTF8 -ErrorAction SilentlyContinue
+if ($p.ExitCode -ne 0) { Fail ((Get-Content "$dir\check.txt" -Encoding UTF8 -ErrorAction SilentlyContinue | Select-String WRONG | Select-Object -First 6) -join '%0A') }
+
+Start-Process $exe
+Start-Sleep 25
+$running = Get-Process Convex -ErrorAction SilentlyContinue
+$title = ($running | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowTitle
+if ($title -ne 'Convex') { Fail "The window didn't open: running=$($running.Count) title='$title'" }
+
+$key = 'HKCU:\Software\Classes\SystemFileAssociations\.png\shell\Convex\shell\0jpg\command'
+if (-not (Test-Path $key)) { Fail 'The right-click menu is missing' }
+$command = (Get-Item $key).GetValue('')
+Write-Output "Menu: $command"
+$pics = "$env:RUNNER_TEMP\right click"
+New-Item -ItemType Directory -Force $pics | Out-Null
+Add-Type -AssemblyName System.Drawing
+1..12 | ForEach-Object { $b = New-Object System.Drawing.Bitmap 300,200; $b.Save("$pics\photo $_.png"); $b.Dispose() }
+# The way that Windows does it: once for each file, all at the same moment.
+$began = Get-Date
+1..12 | ForEach-Object { Start-Process "$home1\ConvexSend.exe" -ArgumentList '--to','jpg',"`"$pics\photo $_.png`"" }
+$n = 0
+while (((Get-Date) - $began).TotalSeconds -lt 90) { $n = (Get-ChildItem "$pics\*.jpg").Count; if ($n -eq 12) { break }; Start-Sleep -Milliseconds 300 }
+if ($n -ne 12) { Fail "Only $n of 12 came out of the right-click menu" }
+Write-Output "::notice title=Right-click::12 pictures in $([math]::Round(((Get-Date) - $began).TotalSeconds, 1)) seconds"
+
+Start-Sleep 2
+$used = Get-Process Convex | Measure-Object WorkingSet64 -Sum
+Write-Output "::notice title=At rest::$([math]::Round($used.Sum / 1MB)) MB of memory"
+Get-NetTCPConnection -OwningProcess (Get-Process Convex).Id -ErrorAction SilentlyContinue | Where-Object RemoteAddress -notin '0.0.0.0','::','127.0.0.1','::1' | ForEach-Object { Fail "It went online: $($_.RemoteAddress)" }
+Get-Process Convex | Stop-Process -Force
+
+$un = Get-ChildItem "$home1\unins*.exe" | Select-Object -First 1
+Start-Process $un.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+Start-Sleep 5
+if (Test-Path $exe) { Fail 'It was still there after being taken off' }
+if (Test-Path 'HKCU:\Software\Classes\SystemFileAssociations\.png\shell\Convex') { Fail 'The right-click menu was left behind' }
+$size = [math]::Round($setup.Length / 1MB)
+Write-Output "::notice title=Windows::Installed, converted everything, opened, and came off cleanly. The installer is $size MB"

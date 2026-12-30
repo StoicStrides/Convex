@@ -59,7 +59,7 @@ class Converter(val tools: Tools, private val home: File) {
         return work(f, choices, into, tell, hold) { w ->
             w.doing("Looking")
             val s = Look.source(w, f)
-            val plan = Planner.plan(s, to, choices) ?: throw Trouble(if (s.format.id == to.id) "Already ${article(to.name)}, so it was left alone" else "${s.format.name} can't become ${article(to.name)}")
+            val plan = Planner.plan(s, to, choices) ?: throw (if (s.format.id == to.id) Already("Already ${article(to.name)}, so it was left alone") else Trouble("${s.format.name} can't become ${article(to.name)}"))
             val out = plan.make(w)
             if (w.stopped) throw Stopped()
             val fidelity = plan.check(w, out)

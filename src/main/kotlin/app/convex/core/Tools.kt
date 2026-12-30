@@ -9,6 +9,7 @@ import kotlin.concurrent.thread
 /** Something the person can understand, in words that can be shown as they are. */
 open class Trouble(message: String) : Exception(message)
 class Stopped : Trouble("Stopped")
+class Already(message: String) : Trouble(message)
 class NeedsPassword(val wrong: Boolean) : Trouble(if (wrong) "That password isn't right" else "This file has a password")
 
 val onWindows: Boolean = System.getProperty("os.name").startsWith("Windows")
