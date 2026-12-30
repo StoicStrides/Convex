@@ -1,0 +1,43 @@
+name: Look at the converters
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/probe.yml]
+permissions:
+  contents: read
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - name: List
+        run: |
+          for r in kovidgoyal/calibre ImageMagick/ImageMagick jgm/pandoc ip7z/7zip jrsoftware/issrc; do
+            echo "== $r $(gh release view -R $r --json tagName -q .tagName)"
+            gh release view -R $r --json assets -q '.assets[]|"\(.name) \(.size/1048576|floor)MB \(.digest)"' | grep -iE 'win|x64|arm64|msi|7z|setup' | grep -viE 'mac|linux|src|sig' || true
+          done
+          echo "== ffmpeg"; gh release list -R BtbN/FFmpeg-Builds -L 40 --json tagName -q '.[].tagName' | tr '\n' ' '
+          gh release view -R BtbN/FFmpeg-Builds latest --json assets -q '.assets[]|"\(.name) \(.size/1048576|floor)MB"' | grep -E 'win.*gpl-shared' || true
+          ls "/c/Program Files (x86)" | tr '\n' ' '; which iscc 7z python || true
+      - name: Get
+        run: |
+          mkdir -p "$RUNNER_TEMP/e" && cd "$RUNNER_TEMP/e"
+          A=x64; L=x86-64; LD=x86_64; [ "$RUNNER_ARCH" = ARM64 ] && { A=arm64; L=aarch64; LD=aarch64; }
+          gh release download -R ImageMagick/ImageMagick -p "*portable-Q16-HDRI-$A.7z" || true
+          gh release download -R kovidgoyal/calibre -p '*.msi' || true
+          curl -sSfLO "https://download.documentfoundation.org/libreoffice/stable/26.8.3/win/$LD/LibreOffice_26.8.3_Win_$L.msi" || echo LO-FAILED
+          ls -la
+          W=$(cygpath -w "$PWD")
+          for m in *.msi; do d=${m%%_*}; d=${d%%-*}; MSYS_NO_PATHCONV=1 msiexec.exe /a "$W\\$m" /qn "TARGETDIR=$W\\x-$d"; echo "$m -> $? $(du -sm x-$d | cut -f1)MB"; find x-$d -maxdepth 3 | head -20; done
+          7z x -y -omagick *.7z >/dev/null; ls magick; ./magick/magick.exe -version; ./magick/magick.exe -list format | grep -iE 'heic|avif|jxl|svg|dng|webp|jp2|exr|psd|pdf|raw|cr3|apng'
+          find x-calibre -iname '*.exe' | head -60
+          find x-LibreOffice -iname 'soffice*'
+          C=$(find x-calibre -name ebook-convert.exe); "$C" --version
+          S=$(find x-LibreOffice -name soffice.com); echo hello > t.txt; time "$S" "-env:UserInstallation=file:///$(cygpath -m "$PWD")/prof" --headless --convert-to pdf t.txt; ls -la t.pdf
