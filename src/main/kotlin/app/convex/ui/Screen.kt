@@ -3,6 +3,8 @@ package app.convex.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,6 +18,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,13 +35,20 @@ class Actions(
 )
 
 @Composable
-fun Screen(d: Desk, act: Actions, over: Boolean, version: String, systemDark: Boolean, start: Page = Page.Main, startAll: Boolean = false) {
+fun Screen(d: Desk, act: Actions, over: Boolean, version: String, systemDark: Boolean, moving: Boolean = false, start: Page = Page.Main, startAll: Boolean = false) {
     val dark = when (d.settings.theme) { Theme.Auto -> systemDark; Theme.Dark -> true; Theme.Light -> false }
-    CompositionLocalProvider(LocalTone provides if (dark) DarkGlass else LightGlass) {
+    val colors = glow(d.settings.glow, d.settings.hue)
+    val tone = remember(dark, colors) { Tone.of(dark, colors) }
+    // While something is converting it always moves, since then it's saying something.
+    val sky = rememberSky(colors, moving && (d.settings.drifts || d.converting))
+    CompositionLocalProvider(LocalTone provides tone, LocalSky provides sky) {
         val t = LocalTone.current
+        val part by remember(d) { derivedStateOf { part(d) } }
         var page by remember { mutableStateOf(start) }
         LaunchedEffect(d.groups.size) { if (d.groups.isNotEmpty()) page = Page.Main }
-        Column(Modifier.fillMaxSize().background(t.back)) {
+        Box(Modifier.fillMaxSize().sky(sky, t)) {
+        EdgeLight(if (d.converting) Edge.Working else if (over) Edge.Over else if (d.finished) Edge.Done else if (d.ready) Edge.Ready else Edge.Calm, part, Modifier.fillMaxSize())
+        Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 20.dp, top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (page == Page.Main) Words("Convex", title = true, size = 22.sp) else Link("Back", Modifier.offset(x = (-8).dp)) { page = Page.Main }
                 Spacer(Modifier.weight(1f))
@@ -55,6 +65,7 @@ fun Screen(d: Desk, act: Actions, over: Boolean, version: String, systemDark: Bo
                 }
             }
         }
+        }
     }
 }
 
@@ -65,7 +76,10 @@ private fun Empty(d: Desk, act: Actions, over: Boolean) {
     val t = LocalTone.current
     val glow by animateFloatAsState(if (over || d.adding) 1f else 0f, tween(260))
     Column(Modifier.fillMaxSize().padding(bottom = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Lens(Modifier.fillMaxWidth().weight(1f), t, 108f, 250f, glow, 0.25f + glow * 0.75f, rays = 7)
+        Box(Modifier.fillMaxWidth().weight(1f), Alignment.Center) {
+            Rays(Modifier.fillMaxSize(), 250f, 0.4f + glow * 0.6f, 7)
+            Lens(Modifier.size(116.dp, 262.dp), glow, 1f)
+        }
         Words(if (d.adding) "Looking at your files" else if (over) "Let go to add them" else "Drop anything here", title = true, size = 30.sp)
         Spacer(Modifier.height(10.dp))
         Words(
@@ -116,9 +130,9 @@ private fun Files(d: Desk, now: Group, act: Actions, over: Boolean, modifier: Mo
     val t = LocalTone.current
     val list = rememberLazyListState()
     val fixed = d.converting || d.finished
-    Column(modifier.fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(if (over && !fixed) t.raised else t.card)) {
+    Column(modifier.fillMaxHeight().glass(22.dp, t.card, if (over && !fixed) 0.2f else 0.4f)) {
         Box(Modifier.weight(1f)) {
-            LazyColumn(state = list, contentPadding = PaddingValues(8.dp)) {
+            LazyColumn(state = list, contentPadding = PaddingValues(10.dp)) {
                 for (g in d.groups) {
                     item(key = g.kind) { Header(g, g === now && d.groups.size > 1 && !fixed, fixed, { pick(g) }) { d.remove(g) } }
                     items(g.entries, key = { it.file.path }) { e -> Row(d, g, e, fixed, act) }
@@ -142,7 +156,7 @@ private fun bar() = LocalTone.current.let { ScrollbarStyle(40.dp, 5.dp, RoundedC
 private fun Header(g: Group, now: Boolean, fixed: Boolean, pick: () -> Unit, remove: () -> Unit) {
     val t = LocalTone.current
     Row(
-        Modifier.fillMaxWidth().press(RoundedCornerShape(10.dp), if (now) t.line else Color.Transparent, enabled = !fixed, act = pick).padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().press(16.dp, if (now) t.ink.copy(alpha = 0.13f) else Color.Transparent, enabled = !fixed, act = pick).padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -197,9 +211,10 @@ private fun Middle(d: Desk, modifier: Modifier) {
     val n = d.groups.filter { it.target != null }.sumOf { if (it.joins) 1 else it.entries.size }
     Column(modifier, Arrangement.Center, Alignment.CenterHorizontally) {
         Box(contentAlignment = Alignment.Center) {
-            Lens(Modifier.fillMaxWidth().height(236.dp), t, 72f, 210f, lit, glow)
-            if (d.converting) Words("${(part * 100).toInt()}%", title = true, size = 19.sp, color = if (lit > 0.55f) t.onLight else t.ink)
-            if (d.ready && !d.finished) Box(Modifier.size(72.dp, 210.dp).press(RoundedCornerShape(36.dp), over = t.light.copy(alpha = 0.12f), label = "Convert", act = { d.convert() }))
+            Rays(Modifier.fillMaxWidth().height(236.dp), 210f, glow, 5)
+            Lens(Modifier.size(82.dp, 218.dp), lit, if (d.converting) 1f else 0f)
+            if (d.converting) Words("${(part * 100).toInt()}%", title = true, size = 19.sp, color = if (lit > 0.55f) Color(0xFF17121F) else t.ink)
+            if (d.ready && !d.finished) Box(Modifier.size(82.dp, 218.dp).press(41.dp, label = "Convert", act = { d.convert() }))
         }
         Spacer(Modifier.height(16.dp))
         when {
@@ -256,7 +271,7 @@ private fun Targets(d: Desk, g: Group, startAll: Boolean) {
 private fun Tile(o: Offer, on: Boolean, modifier: Modifier, pick: () -> Unit) {
     val t = LocalTone.current
     Column(
-        modifier.height(104.dp).press(RoundedCornerShape(14.dp), if (on) t.light else t.card, if (on) t.light else t.raised, role = Role.RadioButton, act = pick).padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier.height(104.dp).press(22.dp, if (on) t.light else t.card, if (on) 0.95f else 0.34f, role = Role.RadioButton, act = pick).padding(horizontal = 18.dp, vertical = 14.dp),
         Arrangement.SpaceBetween,
     ) {
         Words(o.format.name, title = true, size = 21.sp, color = if (on) t.onLight else t.ink, lines = 1)
@@ -278,15 +293,15 @@ private fun AllFormats(g: Group, offers: List<Offer>, back: () -> Unit, pick: (F
             Field(search, "Search ${offers.size} formats", Modifier.weight(1f), done = { found.firstOrNull()?.let { pick(it.format) } }) { search = it }
             Link("Back", color = t.soft, act = back)
         }
-        Spacer(Modifier.height(8.dp))
-        Box(Modifier.weight(1f)) {
-            LazyColumn(state = list) {
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.weight(1f).glass(22.dp, t.card, 0.4f)) {
+            LazyColumn(state = list, contentPadding = PaddingValues(8.dp)) {
                 if (found.isEmpty()) item { Words("Nothing here is called that", Modifier.padding(12.dp), color = t.soft) }
                 val kinds = found.groupBy { it.format.kind }.toList().sortedBy { (k, _) -> if (k == g.kind) -1 else k.ordinal }
                 for ((kind, some) in kinds) {
                     if (kinds.size > 1) item(key = kind) { Words(if (g.kind == Kind.Video && kind == Kind.Audio) "Just the sound" else if (g.kind == Kind.Video && kind == Kind.Subtitles) "Just the subtitles" else kind.title, Modifier.padding(start = 12.dp, top = 14.dp, bottom = 6.dp), title = true, size = 16.sp) }
                     items(some, key = { it.format.id }) { o ->
-                        Row(Modifier.fillMaxWidth().press(RoundedCornerShape(10.dp), if (o.format === g.target) t.line else Color.Transparent, role = Role.RadioButton) { pick(o.format) }.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().press(12.dp, if (o.format === g.target) t.ink.copy(alpha = 0.13f) else Color.Transparent, role = Role.RadioButton) { pick(o.format) }.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             Words(o.format.name, Modifier.width(118.dp), bold = true, lines = 1)
                             Words(o.format.says, Modifier.weight(1f), color = t.soft, size = 13.sp, lines = 1)
                             Spacer(Modifier.width(8.dp))
@@ -296,7 +311,7 @@ private fun AllFormats(g: Group, offers: List<Offer>, back: () -> Unit, pick: (F
                 }
                 item { Row(Modifier.padding(12.dp), Arrangement.spacedBy(14.dp)) { Loss.entries.forEach { l -> Row(verticalAlignment = Alignment.CenterVertically) { LossMark(l); Spacer(Modifier.width(6.dp)); Words(l.title, size = 12.sp, color = t.soft) } } } }
             }
-            VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.align(Alignment.CenterEnd).fillMaxHeight(), style = bar())
+            VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 14.dp), style = bar())
         }
     }
 }
@@ -389,7 +404,7 @@ private fun Folders(d: Desk, act: Actions) {
         Words("Drop a file into one of these folders and it converts by itself, into a folder inside called Converted. Files that were there before you started watching are left alone.", Modifier.padding(top = 8.dp, bottom = 18.dp).widthIn(max = 600.dp), color = t.soft)
         for (r in rules) key(r.id) {
             val tally = d.watch.tallies[r.id] ?: Tally()
-            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).background(t.card).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).glass(22.dp, t.card, 0.4f).padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Words(r.folder.path.split('\\', '/').last { it.isNotEmpty() }, title = true, size = 18.sp, lines = 1)
@@ -444,7 +459,7 @@ private fun <T> Drop(now: String, all: List<T>, name: (T) -> String, pick: (T) -
     val t = LocalTone.current
     var open by remember { mutableStateOf(false) }
     Box {
-        Row(Modifier.height(34.dp).press(RoundedCornerShape(10.dp), t.raised, t.line) { open = true }.padding(start = 12.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(34.dp).press(17.dp, t.raised, 0.5f) { open = true }.padding(start = 14.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             Words(now, bold = true, lines = 1)
             Spacer(Modifier.width(8.dp))
             Canvas(Modifier.size(9.dp, 6.dp)) {
@@ -483,8 +498,38 @@ private fun SettingsPage(d: Desk, act: Actions, version: String) {
         if (d.menuPossible) Line("Right-click menu", "Convert files straight from File Explorer. On Windows 11 it's under Show more options.") { Switch(s.menu, "Right-click menu") { d.change(s.copy(menu = it)) } }
         if (d.card) Line("Use the graphics card for videos", "Many times faster. Files come out a little bigger for the same quality.") { Switch(s.graphicsCard, "Use the graphics card") { d.change(s.copy(graphicsCard = it)) } }
         if (d.startupPossible) Line("Start with Windows", "Waits quietly by the clock, for watched folders") { Switch(d.startsWithWindows, "Start with Windows", d::startWithWindows) }
-        Line("Colours", "Light or dark") { Choose(Theme.entries, s.theme, { it.title }) { d.change(s.copy(theme = it)) } }
+        Line("Glow", if (s.glow in Glows) s.glow else OWN) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (name in Glows.keys + OWN) {
+                    val c = glow(name, s.hue)
+                    Box(Modifier.size(34.dp).press(17.dp, Color.Transparent, label = name, role = Role.RadioButton) { d.change(s.copy(glow = name)) }.drawBehind {
+                        val r = size.width / 2
+                        drawCircle(androidx.compose.ui.graphics.Brush.sweepGradient(if (name == OWN) (0..6).map { Color.hsv(it * 60f % 360f, 0.7f, 1f) } else c + c[0]), r * 0.68f)
+                        if (name == s.glow) drawCircle(t.ink, r - 1.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                    })
+                }
+            }
+        }
+        if (s.glow == OWN) Line("Your own colour", "Slide to pick") { Hue(s.hue) { d.change(d.settings.copy(hue = it)) } }
+        Line("Moving light", "Lets the light behind the glass drift. It stops by itself when you're not using Convex.") { Switch(s.drifts, "Moving light") { d.change(s.copy(drifts = it)) } }
+        Line("Theme", "Light or dark") { Choose(Theme.entries, s.theme, { it.title }) { d.change(s.copy(theme = it)) } }
         Words("Everything happens on this computer. Convex never goes online and never sends anything anywhere.", Modifier.padding(top = 18.dp), color = t.soft, size = 13.sp)
         Words("Convex $version, built on FFmpeg, ImageMagick, LibreOffice, Calibre, Pandoc, 7-Zip, ExifTool, libjxl, MuPDF and Python. Their licences are in Convex's folder.", Modifier.padding(top = 6.dp, bottom = 28.dp), color = t.soft, size = 13.sp)
+    }
+}
+
+@Composable
+private fun Hue(now: Float, set: (Float) -> Unit) {
+    val ink = LocalTone.current.ink
+    val to by rememberUpdatedState(set)
+    Canvas(
+        Modifier.size(240.dp, 26.dp).pointerInput(Unit) { detectTapGestures { to((it.x / size.width * 360f).coerceIn(0f, 360f)) } }
+            .pointerInput(Unit) { detectHorizontalDragGestures { c, _ -> to((c.position.x / size.width * 360f).coerceIn(0f, 360f)) } },
+    ) {
+        val r = size.height / 2
+        drawRoundRect(androidx.compose.ui.graphics.Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 0.75f, 1f) }), Offset(0f, r * 0.55f), Size(size.width, r * 0.9f), androidx.compose.ui.geometry.CornerRadius(r))
+        val x = r + (size.width - 2 * r) * now / 360f
+        drawCircle(ink, r, Offset(x, r))
+        drawCircle(Color.hsv(now % 360f, 0.8f, 1f), r * 0.72f, Offset(x, r))
     }
 }

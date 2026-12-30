@@ -132,7 +132,7 @@ class DeskTest {
     }
 
     @Test fun settingsAreKept() {
-        val was = Settings(Theme.Light, Quality.Small, File(base, "Zoë"), true, false, listOf(Rule(File(base, "é = 1"), Kind.Audio, "flac", on = false)), mapOf(Kind.Audio to "mp3"), true)
+        val was = Settings(Theme.Light, "Your own", 12.5f, false, Quality.Small, File(base, "Zoë"), true, false, listOf(Rule(File(base, "é = 1"), Kind.Audio, "flac", on = false)), mapOf(Kind.Audio to "mp3"), true)
         Store(home).save(was)
         assertEquals(was, Store(home).load())
         File(home, "settings.properties").writeText("rules=nonsense\nquality=nope\n")

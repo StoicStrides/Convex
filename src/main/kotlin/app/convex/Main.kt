@@ -15,7 +15,7 @@ import androidx.compose.ui.draganddrop.awtTransferable
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import app.convex.app.*
@@ -140,7 +140,9 @@ private fun run(desk: Desk, show: File, quiet: Boolean) = application {
             )
         }
         Box(Modifier.fillMaxSize().dragAndDropTarget({ e -> e.awtTransferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor) }, drop)) {
-            Screen(desk, act, over, version, isSystemInDarkTheme())
+            // Without a graphics chip to draw it, the light stands still.
+            val chip = remember { runCatching { !window.renderApi.name.startsWith("SOFTWARE") }.getOrDefault(true) }
+            Screen(desk, act, over, version, isSystemInDarkTheme(), moving = chip && visible && !place.isMinimized && (LocalWindowInfo.current.isWindowFocused || desk.converting))
         }
     }
 }

@@ -52,7 +52,7 @@ class WindowPictures {
         assumeTrue(System.getenv("CONVEX_PICTURES") != null)
         SwingUtilities.invokeAndWait {
             home.deleteRecursively()
-            fun shot(name: String, d: Desk, dark: Boolean = true, over: Boolean = false, page: Page = Page.Main, all: Boolean = false, w: Int = 1000, h: Int = 700) = save(name, w, h) { Screen(d, Actions(), over, "1.0.1", dark, page, all) }
+            fun shot(name: String, d: Desk, dark: Boolean = true, over: Boolean = false, page: Page = Page.Main, all: Boolean = false, w: Int = 1000, h: Int = 700) = save(name, w, h) { Screen(d, Actions(), over, "1.0.1", dark, true, page, all) }
             shot("1-empty", desk())
             shot("1-empty-over", desk(), dark = false, over = true)
             shot("2-photos", desk(photos()))
@@ -69,7 +69,8 @@ class WindowPictures {
             shot("5-done-light", desk(done), dark = false)
             val rules = listOf(Rule(File("C:\\Users\\me\\Pictures\\From phone"), Kind.Image, "jpg"), Rule(File("C:\\Users\\me\\Music\\To convert"), Kind.Audio, "flac", on = false))
             shot("6-folders", desk(settings = Settings(rules = rules)), page = Page.Folders)
-            shot("7-settings", desk(), page = Page.Settings)
+            shot("7-settings", desk(settings = Settings(glow = "Ocean")), page = Page.Settings)
+            shot("8-aurora", desk(photos(), settings = Settings(glow = "Aurora")))
         }
     }
 
@@ -77,20 +78,14 @@ class WindowPictures {
         assumeTrue(System.getenv("CONVEX_PICTURES") == "icon")
         SwingUtilities.invokeAndWait {
             for (n in listOf(256, 48, 32, 24, 16)) save("icon-$n", n, n, last = 0) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val u = size.width
-                    val small = n < 40
-                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF1F4A45), Color(0xFF0B1F1E))), cornerRadius = CornerRadius(u * 0.23f))
-                    val h = if (small) 0.78f else 0.7f
-                    val at = Offset(u * (if (small) 0.27f else 0.3f), u * (1 - h) / 2)
-                    val s = Size(u * (if (small) 0.46f else 0.4f), u * h)
-                    if (!small) for (i in 0..2) {
-                        val y = u * (0.32f + 0.18f * i)
-                        drawLine(Brush.horizontalGradient(listOf(Color(0x00FFD27A), Color(0xFFFFD27A)), 0f, u * 0.4f), Offset(u * 0.02f, y), Offset(u * 0.5f, y), u * 0.014f)
-                        drawLine(Color(0xFFFFD27A), Offset(u * 0.5f, y), Offset(u * 0.9f, u * 0.5f), u * 0.014f, StrokeCap.Round)
+                val sky = Sky(glow("Ember", 0f))
+                val tone = Tone.of(true, sky.colors)
+                androidx.compose.runtime.CompositionLocalProvider(LocalSky provides sky, LocalTone provides tone) {
+                    val u = n.dp
+                    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(u * 0.23f)).sky(sky, tone).background(Color(0x33FF6A3D)), androidx.compose.ui.Alignment.Center) {
+                        if (n > 40) Rays(Modifier.fillMaxSize(), n * 0.78f, 1f, 5)
+                        Lens(Modifier.size(u * (if (n > 40) 0.4f else 0.5f), u * 0.86f), 0.64f, if (n > 40) n / 90f else 0f)
                     }
-                    drawPath(lens(at, s), Brush.verticalGradient(listOf(Color(0xFFFFE7B0), Color(0xFFFFC04D)), at.y, at.y + s.height))
-                    drawPath(lens(at, s), Color(0xFFFFF4D8), style = Stroke(u * 0.012f))
                 }
             }
         }

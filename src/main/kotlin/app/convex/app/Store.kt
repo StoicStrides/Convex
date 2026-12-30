@@ -16,6 +16,11 @@ data class Rule(val folder: File, val kind: Kind, val target: String, val qualit
 
 data class Settings(
     val theme: Theme = Theme.Auto,
+    /** The colours of the light, by the names that Filex gives them, or a hue of your own. */
+    val glow: String = "Ember",
+    val hue: Float = 200f,
+    /** Whether the light behind the glass drifts. */
+    val drifts: Boolean = true,
     val quality: Quality = Quality.Best,
     /** Where results go, or null for right beside the originals. */
     val saveIn: File? = null,
@@ -37,6 +42,7 @@ class Store(private val home: File) {
         fun on(k: String, or: Boolean) = p.getProperty(k)?.toBoolean() ?: or
         return Settings(
             theme = Theme.entries.find { it.name == p["theme"] } ?: Theme.Auto,
+            glow = p.getProperty("glow") ?: "Ember", hue = p.getProperty("hue")?.toFloatOrNull()?.coerceIn(0f, 360f) ?: 200f, drifts = on("drifts", true),
             quality = Quality.entries.find { it.name == p["quality"] } ?: Quality.Best,
             saveIn = p.getProperty("saveIn")?.ifEmpty { null }?.let(::File),
             graphicsCard = on("graphicsCard", false), menu = on("menu", true), saidItStays = on("saidItStays", false),
@@ -53,6 +59,9 @@ class Store(private val home: File) {
     fun save(s: Settings) {
         val p = Properties()
         p["theme"] = s.theme.name
+        p["glow"] = s.glow
+        p["hue"] = "${s.hue}"
+        p["drifts"] = "${s.drifts}"
         p["quality"] = s.quality.name
         p["saveIn"] = s.saveIn?.path ?: ""
         p["graphicsCard"] = "${s.graphicsCard}"
