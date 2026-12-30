@@ -68,7 +68,7 @@ jobs:
           import sklearn.datasets, skimage, pathlib, shutil
           for d, n in ((pathlib.Path(sklearn.datasets.__file__).parent / 'images', 'flower.jpg'), (pathlib.Path(skimage.__file__).parent / 'data', '*.png'), (pathlib.Path(skimage.__file__).parent / 'data', '*.jpg')):
               for f in d.glob(n): shutil.copy(f, 'looks')"
-          for f in looks/*.*; do echo "{\"in\": \"$f\", \"out\": \"looks/cut-$(basename "${f%.*}").png\"}" | engines-ready/python/python.exe engines-ready/python/helper.py cutout | tail -1; done; ls -la looks
+          for f in looks/*.*; do echo "{\"in\": \"$f\", \"out\": \"looks/cut-$(basename "${f%.*}").png\"}" | engines-ready/python/python.exe engines-ready/python/helper.py cutout | tail -1 || true; done; ls -la looks
       - name: Say how the tests went
         if: always()
         shell: bash
