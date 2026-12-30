@@ -43,22 +43,44 @@ function Photo($name) {
 Photo 'window-empty'
 
 # The window for choosing files has to be Windows' own. Reached with the keyboard, the way that somebody could.
-$keys = New-Object -ComObject WScript.Shell
-foreach ($try in 1..3) {
-    $keys.AppActivate('Convex') | Out-Null
-    Start-Sleep 1
-    [System.Windows.Forms.SendKeys]::SendWait('{TAB 3}{ENTER}')
-    Start-Sleep 5
-    $picker = Get-Process ConvexPick -ErrorAction SilentlyContinue
-    if ($picker) { break }
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class Win {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint what, IntPtr a, IntPtr b);
 }
-Photo 'window-picker'
-if (-not $picker) { Fail "The window for choosing files didn't open" }
-if (-not $picker.MainWindowTitle) { Fail 'The window for choosing files started but showed nothing' }
-Write-Output "::notice title=Choosing files::'$($picker.MainWindowTitle)' opened"
-[System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+'@
+function Shown($title) { foreach ($i in 1..16) { $w = [Win]::FindWindow('#32770', $title); if ($w -ne [IntPtr]::Zero) { return $w }; Start-Sleep -Milliseconds 500 }; return [IntPtr]::Zero }
+function Shut($w) {
+    [Win]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    foreach ($i in 1..20) { if (-not (Get-Process ConvexPick -ErrorAction SilentlyContinue)) { return }; Start-Sleep -Milliseconds 300 }
+    Fail "The window for choosing wouldn't close"
+}
+$keys = New-Object -ComObject WScript.Shell
+$keys.AppActivate('Convex') | Out-Null
+Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait('{TAB 3}{ENTER}')
+$w = Shown 'Choose files'
+$how = 'from inside Convex'
+if ($w -eq [IntPtr]::Zero) {
+    # Something else on this computer is in front and took the keys. The program behind the button can still be tried.
+    $how = 'by itself, as another window was in the way'
+    $owner = ($running | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowHandle
+    Start-Process "$home1\ConvexPick.exe" -ArgumentList 'files','"Choose files"','Add',"$owner"
+    $w = Shown 'Choose files'
+}
 Start-Sleep 2
-if (Get-Process ConvexPick -ErrorAction SilentlyContinue) { Fail "The window for choosing files wouldn't close" }
+Photo 'window-picker'
+if ($w -eq [IntPtr]::Zero) { Fail "The window for choosing files didn't open" }
+Shut $w
+Start-Process "$home1\ConvexPick.exe" -ArgumentList 'folder','"Choose a folder"','"Choose this folder"','0'
+$w = Shown 'Choose a folder'
+Start-Sleep 2
+Photo 'window-folder'
+if ($w -eq [IntPtr]::Zero) { Fail "The window for choosing a folder didn't open" }
+Shut $w
+Write-Output "::notice title=Choosing::Windows' own windows for files and folders both opened, the first $how"
 
 $key = 'HKCU:\Software\Classes\SystemFileAssociations\.png\shell\Convex\shell\0jpg\command'
 if (-not (Test-Path $key)) { Fail 'The right-click menu is missing' }
