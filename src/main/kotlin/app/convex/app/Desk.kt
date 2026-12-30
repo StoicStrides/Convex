@@ -43,7 +43,9 @@ class Group(val kind: Kind) {
     var together by mutableStateOf(true)
     var album by mutableStateOf<Entry?>(null)
     internal var password: String? = null
+    /** How many times Convex has begun looking inside, and which of those has come back. */
     internal var looked = 0
+    internal var answered = 0
 
     val canJoin get() = kind == Kind.Image && entries.size > 1 && (target?.id == "pdf" || target?.id == "cbz")
     val joins get() = canJoin && (together || target?.id == "cbz")
@@ -153,9 +155,17 @@ class Desk(private val home: File, val converter: Converter, private val post: (
                 leftOut += others
                 adding = false
                 touched.forEach(::offer)
-                then?.let { t -> looking.execute { post(t) } }
+                after = then
+                settle()
             }
         }
+    }
+
+    private var after: (() -> Unit)? = null
+
+    /** Once it's known what everything can become, whatever was waiting for that goes ahead. */
+    private fun settle() {
+        if (groups.all { it.answered == it.looked }) after?.let { after = null; it() }
     }
 
     /** Looks inside one file of each format, which is enough to know what they can all become. */
@@ -187,11 +197,13 @@ class Desk(private val home: File, val converter: Converter, private val post: (
             val best = plans.firstOrNull()?.let { (s, p) -> Planner.best(s, p).mapNotNull { b -> offers.find { it.format === b.target } } } ?: emptyList()
             post {
                 if (turn != g.looked) return@post
+                g.answered = turn
                 g.offers = offers
                 g.first = best.ifEmpty { offers.take(4) }
                 g.trouble = if (offers.isEmpty()) Stage.Failed(trouble?.message ?: "Convex can't open these", (trouble as? Failure)?.detail, trouble is NeedsPassword) else null
                 val last = settings.last[g.kind]
                 if (g.target == null || offers.none { it.format === g.target }) g.target = (offers.find { it.format.id == last } ?: g.first.firstOrNull())?.format
+                settle()
             }
         }
     }
