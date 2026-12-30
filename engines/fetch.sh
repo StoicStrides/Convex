@@ -28,8 +28,14 @@ curl -sSfL --retry 4 -o office.msi "https://download.documentfoundation.org/libr
 mv office.msi "LibreOffice_${LO}_Win_$LOARCH.msi"; known "LibreOffice_${LO}_Win_$LOARCH.msi"
 curl -sSfL --retry 4 -O "https://www.python.org/ftp/python/$PY/python-$PY-embed-$PYA.zip"; known "python-$PY-embed-$PYA.zip"
 
+EX=$(curl -sSfL --retry 4 https://exiftool.org/ver.txt); curl -sSfL --retry 4 -o "exiftool-${EX}_64.zip" "https://sourceforge.net/projects/exiftool/files/exiftool-${EX}_64.zip/download"; known "exiftool-${EX}_64.zip"
+JXL=$(gh release view -R libjxl/libjxl --json tagName -q .tagName); gh release view "$JXL" -R libjxl/libjxl --json assets -q '.assets[].name' | grep -i win || true
+release libjxl/libjxl "$JXL" "jxl-x64-windows-static.zip"; mv jxl-x64-windows-static.zip "jxl-$JXL-x64-windows-static.zip"; known "jxl-$JXL-x64-windows-static.zip"
+
 echo "Unpacking"
-7z x -y -omagick "ImageMagick-$IM-portable-Q16-HDRI-$IMA.7z" >/dev/null; mkdir -p "$OUT/magick"; cp -r magick/* "$OUT/magick/"
+7z x -y -omagick "ImageMagick-$IM-portable-Q16-HDRI-$IMA.7z" >/dev/null; mkdir -p "$OUT/magick" "$OUT/jxl" "$OUT/exiftool"; cp magick/magick.exe magick/*.xml magick/*.txt magick/*.icc "$OUT/magick/" 2>/dev/null || true; [ -f "$OUT/magick/magick.exe" ]
+7z x -y -ojx jxl-*.zip >/dev/null; for x in cjxl.exe djxl.exe; do cp "$(find jx -name $x -print -quit)" "$OUT/jxl/"; done
+7z x -y -oex exiftool-*.zip >/dev/null; cp -r ex/*/exiftool_files "$OUT/exiftool/"; cp "$(find ex -iname 'exiftool*.exe' -print -quit)" "$OUT/exiftool/exiftool.exe"
 7z x -y -osz "7z$SZ-$SZA.exe" >/dev/null; mkdir -p "$OUT/sevenzip"; cp sz/7z.exe sz/7z.dll sz/License.txt "$OUT/sevenzip/"
 7z e -y -r -opan "pandoc-$PAN-windows-x86_64.zip" pandoc.exe COPYRIGHT.txt >/dev/null; mkdir -p "$OUT/pandoc"; cp pan/* "$OUT/pandoc/"
 7z x -y -off ffmpeg-*.zip >/dev/null; mkdir -p "$OUT/ffmpeg"; cp ff/*/bin/*.dll ff/*/bin/ffmpeg.exe ff/*/bin/ffprobe.exe ff/*/LICENSE.txt "$OUT/ffmpeg/"
@@ -41,8 +47,10 @@ F=$(find lo -type d -name Fonts -print -quit); [ -n "$F" ] && mkdir -p "$OUT/off
 rm -rf "$OUT/office/share/gallery" "$OUT/office/share/template" "$OUT/office/share/wizards" "$OUT/office/share/extensions"
 mkdir -p "$OUT/python"; 7z x -y -o"$OUT/python" "python-$PY-embed-$PYA.zip" >/dev/null
 printf 'python313.zip\r\n.\r\nlib\r\n' > "$OUT/python/python313._pth"
+# The reader for engineering models isn't made for ARM.
+if [ "$PYA" = arm64 ]; then grep -v '^cascadio' "$HERE/requirements.txt" > "$T/wanted.txt"; else cp "$HERE/requirements.txt" "$T/wanted.txt"; fi
 python -m pip install -q --no-deps --only-binary=:all: --platform "$WHEEL" --python-version 3.13 --implementation cp --abi cp313 --abi abi3 --abi none \
-  --target "$OUT/python/lib" -r "$HERE/requirements.txt"
+  --target "$OUT/python/lib" -r "$T/wanted.txt"
 cp "$HERE/helper.py" "$OUT/python/"
 find "$OUT/python/lib" -type d \( -name tests -o -name test -o -name __pycache__ \) -prune -exec rm -rf {} +
 rm -rf "$T"

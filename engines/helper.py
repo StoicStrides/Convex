@@ -1,7 +1,7 @@
 """The conversions that need more than a ready-made program: PDFs, tables, fonts, 3D models, maps, comics.
 
-Started by Convex as `helper.py <what> <file with the details, as JSON>`. Says how it's going on standard
-output, one JSON object to a line. Never uses the network.
+Started by Convex as `helper.py <what>`, with the details as JSON on standard input, so that passwords are never
+written down. Says how it's going on standard output, one JSON object to a line. Never uses the network.
 """
 import base64
 import csv
@@ -152,6 +152,49 @@ def pictures_pdf(a):
         page.insert_image(page.rect, filename=f)
         say(progress=(i + 1) / len(a["in"]))
     doc.save(a["out"], garbage=3)
+
+
+def heic(a):
+    """A picture into HEIC, with its date, place and colour profile. More than 8 bits becomes 10."""
+    import warnings
+    warnings.simplefilter("ignore")
+    import cv2
+    import numpy
+    import pillow_heif
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None
+    with Image.open(a["in"]) as picture:
+        info = dict(picture.info)
+    exif = info.get("exif")
+    if isinstance(exif, str):
+        exif = None
+    pixels = cv2.imdecode(numpy.fromfile(a["in"], dtype=numpy.uint8), cv2.IMREAD_UNCHANGED | cv2.IMREAD_IGNORE_ORIENTATION)
+    if pixels.ndim == 2:
+        pixels = cv2.cvtColor(pixels, cv2.COLOR_GRAY2BGR)
+    alpha = pixels.shape[2] == 4
+    if pixels.dtype == numpy.uint16:
+        mode = "BGRA;16" if alpha else "BGR;16"
+    else:
+        pixels = cv2.cvtColor(pixels, cv2.COLOR_BGRA2RGBA if alpha else cv2.COLOR_BGR2RGB)
+        mode = "RGBA" if alpha else "RGB"
+    pixels = numpy.ascontiguousarray(pixels)
+    made = pillow_heif.from_bytes(mode, (pixels.shape[1], pixels.shape[0]), pixels.tobytes())
+    if info.get("icc_profile"):
+        made[0].info["icc_profile"] = info["icc_profile"]
+        made[0].info["icc_profile_type"] = "prof"
+    if exif:
+        made[0].info["exif"] = exif
+    made.save(a["out"], quality=a["quality"])
+
+
+def to_pdf(a):
+    """XPS and Illustrator files, which are close relatives of PDF."""
+    import pymupdf
+    doc = open_pdf(a["in"], a.get("password"))
+    if doc.is_pdf:
+        doc.save(a["out"], garbage=3)
+    else:
+        Path(a["out"]).write_bytes(doc.convert_to_pdf())
 
 
 class quiet:
@@ -688,6 +731,11 @@ def mesh(a):
     logging.disable(logging.CRITICAL)
     import trimesh
     to = a["to"]
+    if a["from"] == "step":
+        try:
+            import cascadio  # noqa: F401
+        except ImportError:
+            raise Known("STEP files can only be opened by Convex on an Intel or AMD computer")
     try:
         scene = trimesh.load_scene(a["in"], file_type=a["from"])
     except Known:
@@ -701,6 +749,9 @@ def mesh(a):
         if not len(whole.faces):
             raise Known("There are no surfaces in this file")
         whole.export(a["out"], file_type=to)
+    elif to == "dae":
+        from trimesh.exchange.dae import export_collada
+        Path(a["out"]).write_bytes(export_collada(scene.to_mesh()))
     elif to == "gltf":
         parts = trimesh.exchange.gltf.export_gltf(scene, embed_buffers=True)
         Path(a["out"]).write_bytes(parts["model.gltf"])
@@ -762,14 +813,13 @@ def locked(a):
 
 DO = {
     "pdf-info": pdf_info, "pdf-unlock": pdf_unlock, "pdf-pages": pdf_pages, "pdf-svg": pdf_svg, "pdf-text": pdf_text,
-    "pdf-docx": pdf_docx, "pdf-tables": pdf_tables, "pictures-pdf": pictures_pdf, "office-unlock": office_unlock, "data": data,
+    "pdf-docx": pdf_docx, "pdf-tables": pdf_tables, "pictures-pdf": pictures_pdf, "heic": heic, "to-pdf": to_pdf, "office-unlock": office_unlock, "data": data,
     "map": maps, "font": font, "mesh": mesh, "mesh-count": mesh_count, "subs-text": subs_text, "locked": locked,
 }
 
 if __name__ == "__main__":
     try:
-        with open(sys.argv[2], encoding="utf-8") as details:
-            DO[sys.argv[1]](json.load(details))
+        DO[sys.argv[1]](json.loads(sys.stdin.buffer.read().decode("utf-8")))
         say(done=True)
     except Known as e:
         say(error=str(e))

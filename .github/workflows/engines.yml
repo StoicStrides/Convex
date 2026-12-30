@@ -30,4 +30,6 @@ jobs:
           pandoc/pandoc.exe --version | head -1; sevenzip/7z.exe | head -2; calibre/ebook-convert.exe --version | head -1
           find calibre -maxdepth 3 -iname 'pdf*.exe'
           echo hello > t.txt; time timeout 300 office/program/soffice.com "-env:UserInstallation=file:///$(cygpath -m "$PWD")/../prof" --headless --convert-to pdf t.txt; ls -la t.pdf
-          python/python.exe -c "import sys;print(sys.version);import pymupdf,pdf2docx,fontTools,brotli,trimesh,openpyxl,msoffcrypto,yaml,tomli_w,collada,cascadio;print('python fine')"
+          python/python.exe -c "import sys;print(sys.version);import pymupdf,pdf2docx,fontTools,brotli,trimesh,openpyxl,msoffcrypto,yaml,tomli_w,collada,pillow_heif;print('python fine')"
+          exiftool/exiftool.exe -ver; jxl/cjxl.exe --version | head -1; ls magick
+          du -sm office/* office/program/* office/share/* calibre/app/* calibre/app/*/* python/lib/* ffmpeg/* 2>/dev/null | sort -rn | awk '$1>9' | head -60
