@@ -141,7 +141,8 @@ object Formats {
         f("htmlz", "Zipped web page", Kind.Ebook, "One file with its pictures"),
         f("lrf", "Sony Reader", Kind.Ebook, "For old Sony readers", "lrx"),
         f("pdb", "Palm", Kind.Ebook, "For Palm organisers", "pml pmlz"),
-        f("odd-ebook", "Older ebook", Kind.Ebook, "An old or rare ebook", "lit chm djvu djv rb snb tcr kfx acsm", w = false, ending = "lit"),
+        f("kfx", "Kindle (KFX)", Kind.Ebook, "What Send to Kindle turns books into", "azw8 kfx-zip", w = false),
+        f("odd-ebook", "Older ebook", Kind.Ebook, "An old or rare ebook", "lit chm djvu djv rb snb tcr acsm", w = false, ending = "lit"),
 
         // Comics
         f("cbz", "Comic (CBZ)", Kind.Comic, "Opens in every comic reader"),

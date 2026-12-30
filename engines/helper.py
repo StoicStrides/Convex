@@ -801,8 +801,20 @@ def locked(a):
             start = int.from_bytes(raw[78:82], "big")
             if int.from_bytes(raw[start + 12:start + 14], "big") != 0:
                 lock = "shop"
-    elif ext in ("kfx", "acsm"):
+    elif ext == "acsm":
+        lock = "ticket"
+    with open(path, "rb") as f:
+        begins = f.read(8)
+    if begins == b"\xeaDRMION\xee":
         lock = "shop"
+    elif begins[:4] == b"CONT" or ext in ("kfx", "kfx-zip"):
+        import kfx
+        try:
+            kfx.load(path, Known)
+        except Known as e:
+            if str(e) != "locked":
+                raise
+            lock = "shop"
     say(lock=lock)
 
 
@@ -811,6 +823,11 @@ def locked(a):
 def pdf_book(a):
     import book
     book.convert(a, open_pdf, say, Known)
+
+
+def kindle_book(a):
+    import kfx
+    kfx.convert(a, say, Known)
 
 
 def scan_text(a):
@@ -923,7 +940,7 @@ def unmix(rgb, alpha):
 
 
 DO = {
-    "pdf-book": pdf_book, "scan-text": scan_text, "cutout": cutout,
+    "pdf-book": pdf_book, "kindle-book": kindle_book, "scan-text": scan_text, "cutout": cutout,
     "pdf-info": pdf_info, "pdf-unlock": pdf_unlock, "pdf-pages": pdf_pages, "pdf-svg": pdf_svg, "pdf-text": pdf_text,
     "pdf-docx": pdf_docx, "pdf-tables": pdf_tables, "pictures-pdf": pictures_pdf, "heic": heic, "to-pdf": to_pdf, "office-unlock": office_unlock, "data": data,
     "map": maps, "font": font, "mesh": mesh, "mesh-count": mesh_count, "subs-text": subs_text, "locked": locked,

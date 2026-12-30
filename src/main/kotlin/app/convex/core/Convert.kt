@@ -60,6 +60,8 @@ class Converter(val tools: Tools, private val home: File) {
             w.doing("Looking")
             val s = Look.source(w, f)
             val plan = Planner.plan(s, to, choices) ?: throw (if (s.format.id == to.id) Already("Already ${article(to.name)}, so it was left alone") else Trouble("${s.format.name} can't become ${article(to.name)}"))
+            // Kindles put a long code at the end of every name.
+            if (s.format.id == "kfx") w.stem = w.stem.replace(Regex("_[A-Z0-9]{32}$"), "").ifEmpty { w.stem }
             val out = plan.make(w)
             if (w.stopped) throw Stopped()
             val fidelity = plan.check(w, out)

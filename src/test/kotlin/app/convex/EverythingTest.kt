@@ -149,6 +149,29 @@ class EverythingTest {
         assertTrue(to(m.file, "azw3").file.length() > 1000)
     }
 
+    private fun kindle(name: String, how: String) = File(s.dir, name).also { f ->
+        c.work(f, Choices()) { w -> w.run(listOf(w.tools.python!!.first()), File("engines/test_kfx.py").absolutePath, how, f.path).let { assertTrue(it.err, f.isFile) } }
+    }
+
+    @Test fun e_kindle() = all(kindle("sent.kfx", "open"), here)
+
+    @Test fun k_kindleBooks() {
+        val m = to(kindle("mine.kfx", "open"), "epub")
+        assertTrue("${m.fidelity.notes}", m.fidelity.notes.any { "all 22 words" in it })
+        val t = java.util.zip.ZipFile(m.file).use { z -> z.entries().asSequence().filter { it.name.endsWith("html") }.joinToString { z.getInputStream(it).readBytes().decodeToString() } }
+        for (x in listOf("<h1", "Chapter Öne", "epub:type=\"noteref\"", "href=\"https://example.com\"", "<img src=\"images/image1.png\"", ">Chapter Two</a>")) assertTrue("$x is missing from $t", x in t)
+        // Whatever it's called, it's known by what's inside.
+        val azw = m.file.parentFile.resolve("mine.kfx").copyTo(File(s.dir, "other.azw"), true)
+        assertEquals("kfx", c.look(azw, Choices()).format.id)
+        for (how in listOf("locked", "shop")) assertTrue("locked" in trouble { to(kindle("$how.kfx", how), "epub") }.message!!)
+        assertEquals("A Book.epub", to(kindle("A Book_TK65BS2W7YE4MXZNBNERJB3PT6QDDELD.kfx", "open"), "epub").file.name)
+        // Real ones, on a computer that has some.
+        System.getenv("CONVEX_KFX")?.let { d -> File(d).listFiles()!!.filter { it.extension == "kfx" }.forEach { f ->
+            val copy = f.copyTo(File(s.dir, f.name), true)
+            for (id in listOf("epub", "azw3", "pdf", "docx")) to(copy, id).let { r -> assertTrue("${r.fidelity.notes}", r.fidelity.notes.any { "Checked" in it }) }
+        } }
+    }
+
     @Test fun k_scansAreRead() {
         val scan = File(s.dir, "scan.pdf")
         c.work(s.pdf, Choices()) { w ->

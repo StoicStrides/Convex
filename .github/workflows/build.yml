@@ -92,7 +92,9 @@ jobs:
           mkdir -p "$D/licences"; cp src/main/resources/fonts/LICENSE-*.txt THIRD-PARTY.md "$D/licences/"
           mv engines-ready "$D/engines"
           # Any Windows can run this as it is, on either kind of processor.
-          MSYS_NO_PATHCONV=1 /c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe /nologo /optimize /target:winexe /platform:anycpu "/win32icon:icons\\convex.ico" "/out:$(cygpath -w "$D/ConvexSend.exe")" "launcher\\ConvexSend.cs"
+          for x in ConvexSend ConvexPick; do
+            MSYS_NO_PATHCONV=1 /c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe /nologo /optimize /target:winexe /platform:anycpu "/win32icon:icons\\convex.ico" "/out:$(cygpath -w "$D/$x.exe")" "launcher\\$x.cs"
+          done
           du -sm "$D"; du -sm "$D"/engines/*/* "$D"/engines/*/*/* | sort -rn | awk '$1>14' | head -45
 
       - name: Make the installer

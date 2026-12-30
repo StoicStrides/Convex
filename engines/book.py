@@ -930,7 +930,11 @@ def p_matches(p, title):
     return p.kind in ("h", "centre", "p") and len(p.text) < 250 and same(p.text, re.sub(r"^[\dIVXivx.]+\s+", "", title))
 
 
-def write(path, title, author, lang, cover, parts, nav, book, home, pictures):
+COVER = """<item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>
+<item id="cover-image" href="images/cover.jpg" media-type="image/jpeg" properties="cover-image"/>"""
+
+
+def write(path, title, author, lang, cover, parts, nav, book, home, pictures, style=STYLE):
     esc = html.escape
     uid = "urn:uuid:" + str(uuid.uuid4())
     places = [(lv, t, f"{home[book[i].id]}#{book[i].id}") for lv, t, i in nav if book[i].id in home] or [(1, title, parts[0][0])]
@@ -960,24 +964,25 @@ def write(path, title, author, lang, cover, parts, nav, book, home, pictures):
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:identifier id="uid">{uid}</dc:identifier><dc:title>{esc(title, quote=False)}</dc:title><dc:language>{lang}</dc:language>
 {f"<dc:creator>{esc(author, quote=False)}</dc:creator>" if author else ""}
-<meta property="dcterms:modified">{now}</meta><meta name="cover" content="cover-image"/>
+<meta property="dcterms:modified">{now}</meta>{'<meta name="cover" content="cover-image"/>' if cover else ""}
 </metadata>
 <manifest>
 <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
-<item id="css" href="style.css" media-type="text/css"/><item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>
-<item id="cover-image" href="images/cover.jpg" media-type="image/jpeg" properties="cover-image"/>
+<item id="css" href="style.css" media-type="text/css"/>
+{COVER if cover else ""}
 {chr(10).join(items)}
 </manifest>
-<spine toc="ncx"><itemref idref="cover"/>{"".join(f'<itemref idref="{n[:-6]}"/>' for n, _ in parts)}</spine>
+<spine toc="ncx">{'<itemref idref="cover"/>' if cover else ""}{"".join(f'<itemref idref="{n[:-6]}"/>' for n, _ in parts)}</spine>
 </package>"""
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip")
         z.writestr("META-INF/container.xml", '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
                    '<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
         z.writestr("OEBPS/content.opf", opf)
-        z.writestr("OEBPS/style.css", STYLE)
-        z.writestr("OEBPS/cover.xhtml", PAGE.format(lang=lang, title=esc(title), extra=' class="cover" epub:type="cover"', body='<div><img src="images/cover.jpg" alt="Cover"/></div>'))
-        z.writestr("OEBPS/images/cover.jpg", cover, zipfile.ZIP_STORED)
+        z.writestr("OEBPS/style.css", style)
+        if cover:
+            z.writestr("OEBPS/cover.xhtml", PAGE.format(lang=lang, title=esc(title), extra=' class="cover" epub:type="cover"', body='<div><img src="images/cover.jpg" alt="Cover"/></div>'))
+            z.writestr("OEBPS/images/cover.jpg", cover, zipfile.ZIP_STORED)
         z.writestr("OEBPS/nav.xhtml", PAGE.format(lang=lang, title="Contents", extra="", body=f'<nav epub:type="toc" id="toc"><h1>Contents</h1>{"".join(tree)}</nav>'))
         z.writestr("OEBPS/toc.ncx", f'<?xml version="1.0" encoding="utf-8"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head><meta name="dtb:uid" content="{uid}"/></head>'
                    f"<docTitle><text>{esc(title, quote=False)}</text></docTitle><navMap>{''.join(ncx)}</navMap></ncx>")

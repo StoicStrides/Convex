@@ -101,6 +101,8 @@ object Look {
             has(0, "wOFF") -> "woff"
             has(0, "OTTO") -> "otf"
             has(0, "glTF") -> "glb"
+            // Whatever Amazon called it. A locked one starts with the other.
+            has(0, "CONT\u0002") || has(0, "CONT\u0001") || has(0, "\u00eaDRMION\u00ee") -> "kfx"
             else -> null
         }
         return id?.let(Formats::get)
@@ -137,7 +139,10 @@ object Look {
     private const val LOCKED = "The shop it came from has locked this file, so only their app can open it"
 
     private fun unlocked(w: Work, f: File) {
-        if (w.help("locked", "in" to f.path).optString("lock") == "shop") throw Trouble(LOCKED)
+        when (w.help("locked", "in" to f.path).optString("lock")) {
+            "shop" -> throw Trouble(LOCKED)
+            "ticket" -> throw Trouble("This is only a ticket for downloading a book, and not the book itself")
+        }
     }
 
     private fun paper(w: Work, f: File) = w.help("pdf-info", "in" to f.path, "password" to w.choices.password).let { PaperFacts(it.optInt("pages", 1), it.optBoolean("text")) }

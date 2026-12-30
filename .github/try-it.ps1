@@ -42,6 +42,24 @@ function Photo($name) {
 }
 Photo 'window-empty'
 
+# The window for choosing files has to be Windows' own. Reached with the keyboard, the way that somebody could.
+$keys = New-Object -ComObject WScript.Shell
+foreach ($try in 1..3) {
+    $keys.AppActivate('Convex') | Out-Null
+    Start-Sleep 1
+    [System.Windows.Forms.SendKeys]::SendWait('{TAB 3}{ENTER}')
+    Start-Sleep 5
+    $picker = Get-Process ConvexPick -ErrorAction SilentlyContinue
+    if ($picker) { break }
+}
+Photo 'window-picker'
+if (-not $picker) { Fail "The window for choosing files didn't open" }
+if (-not $picker.MainWindowTitle) { Fail 'The window for choosing files started but showed nothing' }
+Write-Output "::notice title=Choosing files::'$($picker.MainWindowTitle)' opened"
+[System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+Start-Sleep 2
+if (Get-Process ConvexPick -ErrorAction SilentlyContinue) { Fail "The window for choosing files wouldn't close" }
+
 $key = 'HKCU:\Software\Classes\SystemFileAssociations\.png\shell\Convex\shell\0jpg\command'
 if (-not (Test-Path $key)) { Fail 'The right-click menu is missing' }
 $command = (Get-Item $key).GetValue('')

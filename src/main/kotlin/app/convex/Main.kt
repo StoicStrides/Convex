@@ -131,9 +131,13 @@ private fun run(desk: Desk, show: File, quiet: Boolean) = application {
         }
         val act = remember {
             Actions(
-                files = { desk.add(FileDialog(window, "Choose files", FileDialog.LOAD).apply { isMultipleMode = true; isVisible = true }.files.toList()) },
-                folder = { pickFolder(window, "Convert everything in this folder")?.let { desk.add(listOf(it)) } },
-                pickFolder = { title, then -> pickFolder(window, title)?.let(then) },
+                files = {
+                    Picker.files("Choose files", "Add", window.windowHandle, desk::add) {
+                        desk.add(FileDialog(window, "Choose files", FileDialog.LOAD).apply { isMultipleMode = true; isVisible = true }.files.toList())
+                    }
+                },
+                folder = { Picker.folder("Convert everything in a folder", window.windowHandle, { desk.add(listOf(it)) }) { pickFolder(window, "Convert everything in this folder") } },
+                pickFolder = { title, then -> Picker.folder(title, window.windowHandle, then) { pickFolder(window, title) } },
                 open = { f -> runCatching { Desktop.getDesktop().open(f) } },
                 show = ::showInFolder,
                 copy = { runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(it), null) } },
@@ -150,6 +154,30 @@ private fun run(desk: Desk, show: File, quiet: Boolean) = application {
 private fun filesIn(t: Transferable?): List<File> =
     if (t?.isDataFlavorSupported(DataFlavor.javaFileListFlavor) != true) emptyList()
     else (t.getTransferData(DataFlavor.javaFileListFlavor) as List<*>).filterIsInstance<File>()
+
+/** Windows' own way of choosing files. Java's is thirty years old and looks it, so that's only for when this can't start. */
+private object Picker {
+    private val program = System.getProperty("jpackage.app-path")?.let { File(File(it).parentFile, "ConvexPick.exe") }?.takeIf(File::isFile)
+    private val open = java.util.concurrent.atomic.AtomicBoolean()
+
+    fun files(title: String, button: String, owner: Long, then: (List<File>) -> Unit, old: () -> Unit) = ask("files", title, button, owner, then, old)
+    fun folder(title: String, owner: Long, then: (File) -> Unit, old: () -> File?) = ask("folder", title, "Choose this folder", owner, { then(it.first()) }) { old()?.let(then) }
+
+    private fun ask(what: String, title: String, button: String, owner: Long, then: (List<File>) -> Unit, old: () -> Unit) {
+        if (program == null) return old()
+        if (!open.compareAndSet(false, true)) return
+        // Not on the thread that draws, or the window behind it would freeze.
+        kotlin.concurrent.thread(isDaemon = true, name = "picker") {
+            val (code, chosen) = runCatching {
+                val p = ProcessBuilder(program.path, what, title, button, "$owner").redirectError(ProcessBuilder.Redirect.DISCARD).start()
+                val lines = p.inputStream.bufferedReader(Charsets.UTF_8).readLines().filter(String::isNotEmpty).map(::File)
+                p.waitFor() to lines
+            }.getOrDefault(2 to emptyList())
+            open.set(false)
+            SwingUtilities.invokeLater { if (code == 2) old() else if (chosen.isNotEmpty()) then(chosen) }
+        }
+    }
+}
 
 private fun pickFolder(window: Frame, title: String): File? = JFileChooser().run {
     fileSelectionMode = JFileChooser.DIRECTORIES_ONLY

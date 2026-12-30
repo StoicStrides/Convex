@@ -367,7 +367,7 @@ private fun Results(d: Desk, act: Actions) {
                 Words("${bytes(was)} became ${bytes(done.sumOf { it.size })}", Modifier.padding(top = 6.dp), color = t.soft)
                 Spacer(Modifier.height(12.dp))
                 for (l in Loss.entries) done.count { it.fidelity.loss == l }.takeIf { it > 0 }?.let { n ->
-                    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { LossMark(l, 12.dp); Spacer(Modifier.width(8.dp)); Words(if (all.size == 1) l.title else "%,d ${l.title.lowercase()}".format(n), bold = true, color = t.of(l)) }
+                    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { LossMark(l, 12.dp); Spacer(Modifier.width(8.dp)); Words(if (all.size == 1) l.title else "%,d ${if (l == Loss.Some) "with some loss" else l.title.lowercase()}".format(n), bold = true, color = t.of(l)) }
                 }
                 if (done.size == 1) Preview(done.first().file)
                 if (done.size == 1) done.first().fidelity.notes.forEach { Words(it, Modifier.padding(top = 4.dp), color = t.soft) }

@@ -105,6 +105,14 @@ object Papers {
         for ((from, reader) in markup) if (from != "adoc" && from != "rtf") add(from, "txt", 9, Loss.Some, "Only the words") { w, f -> pandoc(w, f, reader, "plain", "txt") }
         for (to in markup.keys) add("txt", to, 10, Loss.None, null) { w, f -> pandoc(w, paragraphs(w, f), "commonmark+hard_line_breaks", markup.getValue(to), to) }
         // Ebooks
+        add("kfx", "epub", 5, Loss.Little, "Colours and Kindle's own fonts are left to your reader") { w, f ->
+            val out = w.fresh("epub")
+            val found = w.help("kindle-book", "in" to f.path, "out" to out.path, "title" to w.stem)
+            val missing = found.optInt("missing")
+            w.notes += if (missing == 0) "Checked: all ${"%,d".format(found.optInt("words"))} words are there" else "About ${"%,d".format(missing)} words couldn't be placed, so check it"
+            found.optInt("pictures").takeIf { it > 0 }?.let { w.notes += if (it == 1) "1 picture couldn't be read" else "$it pictures couldn't be read" }
+            out
+        }
         for (from in books + "odd-ebook") for (to in books) {
             val modern = to in setOf("epub", "azw3")
             add(from, to, if (modern) 8 else 9, if (modern) Loss.Little else Loss.Some, if (modern) null else "${Formats[to].name} is an old format, so the layout gets simpler") { w, f -> book(w, f, to) }
