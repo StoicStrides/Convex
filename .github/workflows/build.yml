@@ -38,7 +38,7 @@ jobs:
 
       - name: Converters from last time
         id: engines
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: engines-ready
           key: engines-${{ matrix.arch }}-${{ hashFiles('engines/fetch.sh', 'engines/requirements.txt', 'engines/checksums.txt') }}
@@ -46,6 +46,13 @@ jobs:
         if: steps.engines.outputs.cache-hit != 'true'
         shell: bash
         run: bash engines/fetch.sh engines-ready
+      # Straight away, so that a test that fails later doesn't mean collecting them all over again.
+      - name: Keep the converters for next time
+        if: steps.engines.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: engines-ready
+          key: ${{ steps.engines.outputs.cache-primary-key }}
 
       - name: Test with the real converters
         continue-on-error: true

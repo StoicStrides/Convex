@@ -6,15 +6,12 @@ on:
 jobs:
   look:
     runs-on: windows-latest
+    env: { GH_TOKEN: "${{ github.token }}" }
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/cache/restore@v4
-        with:
-          path: engines-ready
-          key: engines-x64-${{ hashFiles('engines/fetch.sh', 'engines/requirements.txt', 'engines/checksums.txt') }}
       - run: |
-          set +e; F=engines-ready/ffmpeg/ffmpeg.exe; q="-hide_banner -y -nostdin"
+          set +e; gh release download latest -R BtbN/FFmpeg-Builds -p 'ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip'; 7z x -y *.zip >/dev/null; F=$(ls -d ffmpeg-n9*/bin)/ffmpeg.exe; q="-hide_banner -y -nostdin"
           $F $q -v error -f lavfi -i sine=440:d=2:r=44100 -ac 2 -b:a 192k a.mp3
           echo "--1"; $F $q -v verbose -i a.mp3 -map 0:0 -c:a wavpack -sample_fmt fltp -ar 44100 -f wv a.wv 2>&1 | tail -25
           echo "--2"; $F $q -v error -i a.mp3 -map 0:0 -c:a wavpack -f wv b.wv && echo fine
