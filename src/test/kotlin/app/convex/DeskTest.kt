@@ -56,6 +56,27 @@ class DeskTest {
         on { d.again(); assertTrue(d.ready); assertEquals("webp", Store(home).load().last[Kind.Image]) }
     }
 
+    /** They all start at the same moment, and all want the same new folder. */
+    @Test fun manyAtOnce() {
+        val f = File(s.dir, "small.csv").apply { writeText("a,b\n1,2\n") }
+        val pool = Executors.newFixedThreadPool(8)
+        try {
+            for (round in 1..40) {
+                val into = File(base, "Books $round/KFX (EPUB)/deeper")
+                val gate = java.util.concurrent.CyclicBarrier(8)
+                val all = (1..8).map { pool.submit<String> { gate.await(); s.c.makeFolder(into); "" } }
+                all.forEach { it.get(30, TimeUnit.SECONDS) }
+                assertTrue(into.isDirectory)
+            }
+            val into = File(base, "same name")
+            val made = (1..8).map { pool.submit<File> { s.c.convert(f, Formats["json"], Choices(), into).file } }.map { it.get(60, TimeUnit.SECONDS) }
+            assertEquals(8, made.toSet().size)
+            assertEquals(8, into.list()!!.size)
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
     @Test fun picturesInOnePdf() {
         add(s.png, s.jpg)
         on { d.choose(d.groups[0], Formats["pdf"]); assertTrue(d.groups[0].joins) }
