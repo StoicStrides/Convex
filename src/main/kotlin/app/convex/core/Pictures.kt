@@ -37,7 +37,7 @@ object Pictures {
         if (!w.help("flat-picture", "in" to s.file.path, "out" to png.path, "hdr" to true).optBoolean("hdr")) return null
         val out = w.fresh(to.ending)
         val q = w.choices.quality.ordinal
-        if (to.id == "jxl") w.run(w.tools.cjxl, "-d", listOf("0.4", "1", "2.5")[q], "-e", "7", png.path, out.path)
+        if (to.id == "jxl") w.run(w.tools.cjxl, "-d", listOf("0.4", "1", "2.5")[q], "-e", "7", "-x", "color_space=RGB_D65_202_Rel_PeQ", png.path, out.path)
         else for (how in listOf(listOf("libaom-av1", "-still-picture", "1", "-cpu-used", "4", "-pix_fmt", "yuv444p10le"), listOf("libsvtav1", "-pix_fmt", "yuv420p10le"))) {
             w.run(w.tools.ffmpeg, *(listOf("-v", "error", "-nostdin", "-y", "-i", png.path, "-vf", "scale=out_color_matrix=bt2020:out_range=pc,format=" + how.last(), "-frames:v", "1", "-c:v") + how +
                 listOf("-crf", "${listOf(10, 20, 32)[q]}", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-color_range", "pc", "-f", "avif", out.path)).toTypedArray())

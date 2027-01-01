@@ -19,7 +19,8 @@ known() { # file: stops the build if a download isn't the one that was checked b
 }
 unmsi() { MSYS_NO_PATHCONV=1 msiexec.exe /a "$(cygpath -w "$PWD/$1")" /qn "TARGETDIR=$(cygpath -w "$PWD/$2")"; rm -f "$2"/*.msi; }
 
-release kovidgoyal/calibre "v$CAL" "$CALF"; known "$CALF"
+# GitHub only keeps the newest Calibre. Its own site keeps them all.
+release kovidgoyal/calibre "v$CAL" "$CALF" || curl -sSfL --retry 4 -O "https://download.calibre-ebook.com/$CAL/$CALF"; known "$CALF"
 release ImageMagick/ImageMagick "$IM" "ImageMagick-$IM-portable-Q16-HDRI-$IMA.7z"; known "ImageMagick-$IM-portable-Q16-HDRI-$IMA.7z"
 release jgm/pandoc "$PAN" "pandoc-$PAN-windows-x86_64.zip"; known "pandoc-$PAN-windows-x86_64.zip"
 release ip7z/7zip "${SZ:0:2}.${SZ:2}" "7z$SZ-$SZA.exe"; known "7z$SZ-$SZA.exe"
