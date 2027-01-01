@@ -46,4 +46,4 @@ jobs:
           P="libplacebo=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:tonemapping=bt.2390:format=yuv420p"
           (echo "$L"; ls /c/Windows/System32/vulkan-1.dll; ffmpeg -v error -i p5.mp4 -vf $P -frames:v 1 pl5.png 2>&1 | tail -5; ffmpeg -v verbose -i src.mkv -vf $P -frames:v 1 pl8.png 2>&1 | grep -iE 'vulkan|error|fail' | tail -12; ffmpeg -v error -i p5.mp4 -vf libplacebo=colorspace=bt2020nc:color_primaries=bt2020:color_trc=smpte2084:range=tv:format=yuv420p10le $V -x265-params log-level=error pl5.mkv 2>&1 | tail -4; look pl5.mkv; ls -la pl*.png) | say placebo
           [ "$RUNNER_ARCH" = X64 ] || exit 0
-          git config user.name t; git config user.email t@t; mv "$OLDPWD"/pl*.png . 2>/dev/null; cp p5.mp4 s5.mp4; git add -f s5.mp4 pl*.png; git commit -qm samples; git push 2>&1 | tail -2; exit 0
+          git config user.name t; git config user.email t@t; mv "$OLDPWD"/pl*.png . 2>/dev/null; cp p5.mp4 s5.mp4; git add -f s5.mp4; git commit -qm samples; git push 2>&1 | tail -2; exit 0
