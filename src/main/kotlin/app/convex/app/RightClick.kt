@@ -27,7 +27,7 @@ class RightClick(private val home: File, private val program: File? = System.get
     }.filter { it != f.id }
 
     /** Endings that belong to Windows or to programs as often as to anything worth converting. */
-    private val leftAlone = setOf("log", "msi", "ini", "cfg", "conf", "dat", "img", "cur", "ps", "mod", "key", "pic", "bin", "wim", "apk", "jar", "deb", "rpm")
+    private val leftAlone = setOf("log", "msi", "ini", "cfg", "conf", "dat", "img", "cur", "ps", "mod", "key", "pic", "bin", "wim", "apk", "jar", "deb", "rpm", "db", "sav", "por", "001", "xpt")
 
     internal fun entries(): String = buildString {
         append("Windows Registry Editor Version 5.00\r\n\r\n")

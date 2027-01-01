@@ -89,6 +89,34 @@ class Samples(val dir: File, val c: Converter) {
         File(dir, "font.ttf").also { from.copyTo(it, true) }
     }
 
+    /** A few small ones can't be made without the programs that they come from, so they're kept with the tests. */
+    fun kept(name: String) = File(dir, name).also { f -> Samples::class.java.getResourceAsStream("/$name")!!.use { i -> f.outputStream().use(i::copyTo) } }
+
+    private val clip by lazy { ff("-i", hdr.path, "-i", wav.path, "-map", "0:v", "-map", "1:a", "-shortest", "-c:v", "copy", "-tag:v", "hvc1", "-c:a", "aac", out = "clip.mp4") }
+    /** A photo with its video after it, and a smaller one after that, as some phones do. */
+    val motion by lazy { File(dir, "motion.jpg").also { it.writeBytes(jpg.readBytes() + clip.readBytes() + clip.readBytes()) } }
+
+    val kra by lazy { File(dir, "drawing.kra").also { f -> ZipOutputStream(f.outputStream()).use { z -> z.putNextEntry(ZipEntry("mimetype")); z.write("application/x-krita".toByteArray()); z.putNextEntry(ZipEntry("mergedimage.png")); z.write(png.readBytes()) } } }
+    val eml by lazy {
+        val b = java.util.Base64.getMimeEncoder()
+        File(dir, "lecture.eml").apply {
+            writeText("From: Zoe <z@example.com>\r\nTo: me@example.com\r\nSubject: =?utf-8?Q?N=C3=B6tes?=\r\nDate: Thu, 31 Dec 2026 10:00:00 +0000\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=XX\r\n\r\n" +
+                "--XX\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body><p>Some h\u00e9llo words</p><img src=\"cid:one\"><img src=\"https://example.com/seen.gif\"></body></html>\r\n" +
+                "--XX\r\nContent-Type: image/jpeg\r\nContent-ID: <one>\r\nContent-Transfer-Encoding: base64\r\n\r\n${b.encodeToString(jpg.readBytes())}\r\n" +
+                "--XX\r\nContent-Type: text/plain; name=\"a.txt\"\r\nContent-Disposition: attachment; filename=\"slides.txt\"\r\nContent-Transfer-Encoding: base64\r\n\r\n${b.encodeToString("attached".toByteArray())}\r\n--XX--\r\n")
+        }
+    }
+    val mht by lazy { File(dir, "saved.mht").apply { writeText(eml.readText().replace("Content-ID: <one>", "Content-Location: https://example.com/p.jpg").replace("cid:one", "https://example.com/p.jpg").replace("multipart/mixed", "multipart/related").substringBefore("--XX\r\nContent-Type: text/plain") + "--XX--\r\n") } }
+    val odg by lazy { c.work(svg, Choices()) { w -> Office.convert(w, svg, "odg").copyTo(File(dir, "flyer.odg"), true) } }
+    val bib by lazy { File(dir, "refs.bib").apply { writeText("@article{a, author={Smith, Jane and Jones, Bob}, title={On Foxes}, journal={Animals}, year={2020}, volume={3}, pages={1--9}}\n@book{b, author={Zhang, Wei}, title={Dogs}, publisher={Press}, year={2019}}\n") } }
+    val ris by lazy { File(dir, "refs.ris").apply { writeText("TY  - JOUR\nAU  - Smith, Jane\nTI  - On Foxes\nJO  - Animals\nPY  - 2020\nVL  - 3\nSP  - 1\nEP  - 9\nER  - \n") } }
+    val db by lazy {
+        File(dir, "app.db").also { f -> c.work(dir, Choices()) { w -> w.run(listOf(w.tools.python!!.first()), "-c", "import sqlite3,sys;c=sqlite3.connect(sys.argv[1]);c.execute('create table people(name text,n integer)');c.execute('insert into people values(?,?)',('Zo\u00eb',3));c.execute('create table \"odd name\"(x real)');c.execute('insert into \"odd name\" values(1.5)');c.commit()", f.path).let { check(f.length() > 0) { it.err } } } }
+    }
+    val tcx by lazy { File(dir, "ride.tcx").apply { writeText("""<?xml version="1.0"?><TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Biking"><Id>2026-12-31T10:00:00Z</Id><Lap StartTime="2026-12-31T10:00:00Z"><Track>${(0..3).joinToString("") { "<Trackpoint><Time>2026-12-31T10:00:0${it}Z</Time><Position><LatitudeDegrees>53.8$it</LatitudeDegrees><LongitudeDegrees>-1.5</LongitudeDegrees></Position><AltitudeMeters>4$it</AltitudeMeters></Trackpoint>" }}</Track></Lap></Activity></Activities></TrainingCenterDatabase>""") } }
+    /** One long track and the list of its songs, which begin at 0 and 1.2 seconds. */
+    val cue by lazy { ff("-i", wav.path, "-c:a", "flac", out = "Album.flac"); File(dir, "Album.cue").apply { writeText("REM DATE 1999\nPERFORMER \"Band\"\nTITLE \"Album\"\nFILE \"Album.wav\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"First: one\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"Second\"\n    PERFORMER \"Guest\"\n    INDEX 00 00:01:00\n    INDEX 01 00:01:15\n") } }
+
     fun help(what: String, vararg d: Pair<String, Any?>): JSONObject = c.work(dir, Choices()) { it.help(what, *d) }
     fun probe(f: File) = c.work(f, Choices()) { Look.media(it, f) }
 }

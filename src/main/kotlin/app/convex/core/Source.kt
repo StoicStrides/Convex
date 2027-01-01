@@ -10,7 +10,15 @@ sealed interface Facts
 class PictureFacts(
     val width: Int, val height: Int, val depth: Int, val alpha: Boolean, val frames: Int,
     val lossy: Boolean, val float: Boolean, val cmyk: Boolean, val glow: Boolean,
+    /** The few seconds of video that phones hide at the end of a motion photo. */
+    val clip: Clip? = null,
 ) : Facts
+
+class Clip(val at: Long, val size: Long, val facts: MediaFacts)
+
+/** One song out of a long track: where it begins and ends, in the 75ths of a second that CDs count in. */
+class Song(val number: Int, val title: String?, val artist: String?, val from: Long, val to: Long?)
+class CueFacts(val sound: File, val album: String?, val artist: String?, val date: String?, val songs: List<Song>, val facts: MediaFacts) : Facts
 
 class Track(val o: JSONObject) {
     val index = o.getInt("index")
@@ -25,10 +33,14 @@ class Track(val o: JSONObject) {
     val channels = o.optInt("channels", 2)
     val rate = o.optString("sample_rate").toIntOrNull() ?: 48000
     val samples: String = o.optString("sample_fmt")
-    val hdr get() = transfer == "smpte2084" || transfer == "arib-std-b67"
+    val hdr get() = transfer == "smpte2084" || transfer == "arib-std-b67" || dolbyOnly
+    private val sides get() = (o.optJSONArray("side_data_list") ?: JSONArray()).let { l -> (0 until l.length()).map(l::getJSONObject) }
+    /** Which kind of Dolby Vision this is, or 0. Kind 7 comes from Blu-rays, and spreads the picture over two layers. */
+    val dolby get() = sides.maxOfOrNull { it.optInt("dv_profile") } ?: 0
     val deep get() = Regex("1[0246](le|be)|p01[06]|f32|f16").containsMatchIn(pixels)
     val seeThrough get() = pixels.startsWith("yuva") || pixels.startsWith("rgba") || pixels.startsWith("argb") || pixels.startsWith("bgra") || pixels.startsWith("gbrap") || pixels.startsWith("ya")
-    val dolbyOnly get() = (o.optJSONArray("side_data_list") ?: JSONArray()).let { l -> (0 until l.length()).any { l.getJSONObject(it).optInt("dv_profile") == 5 } }
+    /** With nothing for an ordinary screen to fall back on, its colours only make sense once Dolby Vision has been applied. */
+    val dolbyOnly get() = dolby == 5 || dolby == 10 && sides.any { it.has("dv_bl_signal_compatibility_id") && it.optInt("dv_bl_signal_compatibility_id") == 0 }
     val fps get() = o.optString("avg_frame_rate").split('/').mapNotNull(String::toDoubleOrNull).let { if (it.size == 2 && it[1] > 0) it[0] / it[1] else 0.0 }
 
     /** How many bits each sample really has, or 0 when the codec doesn't work that way. */
@@ -47,6 +59,10 @@ class Track(val o: JSONObject) {
 }
 
 class MediaFacts(o: JSONObject) : Facts {
+    /** The kinds of HDR guidance that travel with each frame, rather than with the file. */
+    var guides: Set<String> = emptySet()
+    val rpu get() = "Dolby" in guides
+    val plus get() = "HDR10+" in guides
     val tracks = o.optJSONArray("streams")?.let { a -> (0 until a.length()).map { Track(a.getJSONObject(it)) } } ?: emptyList()
     val seconds = o.optJSONObject("format")?.optString("duration")?.toDoubleOrNull() ?: tracks.mapNotNull { it.o.optString("duration").toDoubleOrNull() }.maxOrNull() ?: 0.0
     val chapters = o.optJSONArray("chapters")?.length() ?: 0
@@ -101,6 +117,11 @@ object Look {
             has(0, "wOFF") -> "woff"
             has(0, "OTTO") -> "otf"
             has(0, "glTF") -> "glb"
+            has(0, "II\u00bc") -> "jxr"
+            has(0, "AT&TFORM") -> "djvu"
+            has(8, ".FIT") -> "fit"
+            has(0, "SIMPLE  =") -> "fits"
+            has(0, "SQLite format 3") -> "sqlite"
             // Whatever Amazon called it. A locked one starts with the other.
             has(0, "CONT\u0002") || has(0, "CONT\u0001") || has(0, "\u00eaDRMION\u00ee") -> "kfx"
             else -> null
@@ -130,7 +151,7 @@ object Look {
         val format = format(f) ?: throw Trouble("Convex doesn't know this kind of file")
         return Source(f, format, when (format.kind) {
             Kind.Image -> picture(w, f, format)
-            Kind.Video, Kind.Audio -> media(w, f)
+            Kind.Video, Kind.Audio -> if (format.id == "cue") cue(w, f) else media(w, f)
             Kind.Document -> if (format.id == "pdf") paper(w, f) else NoFacts
             else -> NoFacts
         }).also { if (it.kind == Kind.Ebook) unlocked(w, f) }
@@ -152,12 +173,20 @@ object Look {
         val facts = MediaFacts(runCatching { JSONObject(said.out) }.getOrDefault(JSONObject()))
         if (facts.locked || f.extension.lowercase() in setOf("aax", "aaxc")) throw Trouble(LOCKED)
         if (facts.video.isEmpty() && facts.audio.isEmpty()) throw Failure("This file is damaged, or isn't really a ${f.extension.uppercase()}", said.err)
+        facts.video.firstOrNull()?.takeIf { it.hdr || it.dolby > 0 }?.let { v ->
+            val seen = w.run(w.tools.ffprobe, "-v", "error", "-protocol_whitelist", "file,crypto,data", "-select_streams", "${v.index}", "-read_intervals", "%+#2", "-show_frames", "-show_entries", "frame_side_data=side_data_type", "-of", "compact=p=0", f.path).out
+            facts.guides = mapOf("Dolby" to "Dolby Vision", "HDR10+" to "HDR10+", "Limits" to "Mastering display").filterValues { it in seen }.keys
+        }
         return facts
     }
 
     private val lossless = setOf("PNG", "TIFF", "TIFF64", "BMP", "BMP3", "BMP2", "GIF", "PSD", "PSB", "TGA", "PPM", "PGM", "PBM", "PNM", "PAM", "PFM", "EXR", "HDR", "QOI", "PCX", "SGI", "XPM", "XBM", "SUN", "FITS", "ICO", "CUR")
 
     fun picture(w: Work, f: File, format: Format): PictureFacts {
+        if (format.id in Pictures.opened) {
+            val png = Pictures.open(w, f, format)
+            return picture(w, png, Formats["png"]).let { PictureFacts(it.width, it.height, it.depth, it.alpha, 1, lossy = false, float = false, cmyk = false, glow = false) }
+        }
         if (format.id == "raw") return PictureFacts(0, 0, 14, alpha = false, frames = 1, lossy = false, float = false, cmyk = false, glow = false)
         val said = w.run(w.tools.identify, "-ping", "-format", "%m|%w|%h|%z|%[channels]|%[colorspace]|%n\n", Pictures.named(w.plain(f, format.ending), format))
         val rows = said.out.lines().filter { it.count { c -> c == '|' } == 6 }
@@ -169,7 +198,78 @@ object Look {
             r[1].toInt(), r[2].toInt(), r[3].toIntOrNull() ?: 8, Regex("a(\\s|$|lpha)").containsMatchIn(channels), frames,
             lossy = r[0] !in lossless && format.id != "svg", float = format.id == "exr" || format.id == "hdr",
             cmyk = r[5].uppercase().startsWith("CMY"), glow = format.id in setOf("jpg", "heic", "avif") && glows(f),
+            clip = if (format.id == "jpg" || format.id == "heic") clip(w, f) else null,
         )
+    }
+
+    /**
+     * Phones put the video after the photo, each maker in its own way. All of them leave a whole MP4 in there, so that's
+     * what this looks for, and it has to really play. Some hold a second, smaller one. The first is the real thing.
+     */
+    private fun clip(w: Work, f: File): Clip? {
+        if (f.length() !in 50_000..400_000_000) return null
+        val b = f.readBytes()
+        fun size(i: Int) = (0..3).fold(0L) { n, k -> n shl 8 or (b[i + k].toLong() and 0xff) }
+        fun word(i: Int) = String(b, i, 4, Charsets.ISO_8859_1)
+        var i = 1000
+        while (i < b.size - 16) {
+            if (b[i + 4] == 'f'.code.toByte() && b[i + 5] == 't'.code.toByte() && word(i + 4) == "ftyp" && size(i) in 16..256) {
+                // From one box to the next, until something else begins.
+                var end = i.toLong()
+                val boxes = mutableSetOf<String>()
+                while (end <= b.size - 8) {
+                    val kind = word(end.toInt() + 4)
+                    if (kind == "ftyp" && end > i || kind !in known) break
+                    var n = size(end.toInt())
+                    if (n == 1L && end <= b.size - 16) n = (0..7).fold(0L) { x, k -> x shl 8 or (b[end.toInt() + 8 + k].toLong() and 0xff) }
+                    if (n == 0L) n = b.size - end
+                    if (n < 8 || end + n > b.size) break
+                    boxes += kind
+                    end += n
+                }
+                if ("moov" in boxes && "mdat" in boxes) {
+                    val out = w.fresh("mp4")
+                    out.outputStream().use { it.write(b, i, (end - i).toInt()) }
+                    val m = runCatching { media(w, out) }.getOrNull()
+                    if (m != null && m.video.isNotEmpty() && m.seconds > 0.2) return Clip(i.toLong(), end - i, m)
+                }
+            }
+            i++
+        }
+        return null
+    }
+
+    private val known = setOf("ftyp", "moov", "mdat", "free", "skip", "wide", "uuid", "meta", "moof", "mfra", "sidx", "udta")
+
+    /** Reads the list of songs that came with a CD copied as one long track. */
+    private fun cue(w: Work, f: File): CueFacts {
+        val raw = f.readBytes()
+        val text = (runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(raw)).toString() }.getOrElse { raw.toString(charset("windows-1252")) }).removePrefix("\uFEFF")
+        var album: String? = null; var artist: String? = null; var date: String? = null; var file: String? = null; var files = 0
+        class Now(val number: Int) { var title: String? = null; var artist: String? = null; var at: Long? = null }
+        val songs = mutableListOf<Now>()
+        for (line in text.lines()) {
+            val l = line.trim()
+            val said = Regex("\"([^\"]*)\"").find(l)?.groupValues?.get(1) ?: l.substringAfter(' ', "").trim()
+            when (l.substringBefore(' ').uppercase()) {
+                "FILE" -> { files++; if (file == null) file = Regex("\"([^\"]*)\"").find(l)?.groupValues?.get(1) ?: l.substringAfter(' ').substringBeforeLast(' ') }
+                "TRACK" -> Regex("\\d+").find(l)?.let { songs += Now(it.value.toInt()) }
+                "TITLE" -> songs.lastOrNull()?.let { it.title = said } ?: run { album = said }
+                "PERFORMER" -> songs.lastOrNull()?.let { it.artist = said } ?: run { artist = said }
+                "REM" -> if (l.uppercase().startsWith("REM DATE")) date = l.substring(8).trim().trim('"')
+                "INDEX" -> Regex("INDEX\\s+01\\s+(\\d+):(\\d+):(\\d+)", RegexOption.IGNORE_CASE).find(l)?.destructured?.let { (m, s, x) -> songs.lastOrNull()?.at = (m.toLong() * 60 + s.toLong()) * 75 + x.toLong() }
+            }
+        }
+        if (files > 1) throw Trouble("The songs in this album are already separate files, so there's nothing to split")
+        val good = songs.filter { it.at != null }.sortedBy { it.at }
+        if (good.isEmpty() || file == null) throw Trouble("There are no songs listed in this CUE file")
+        val folder = f.absoluteFile.parentFile
+        // The sound has often been converted since the list was written, so its ending may have changed.
+        val stems = setOf(Formats.stem(file!!.substringAfterLast('\\').substringAfterLast('/')).lowercase(), Formats.stem(f.name).lowercase())
+        val sound = File(folder, file!!.substringAfterLast('\\').substringAfterLast('/')).takeIf(File::isFile)
+            ?: folder.listFiles()?.firstOrNull { it.isFile && it != f && Formats.stem(it.name).lowercase() in stems && Formats.ofName(it.name)?.let { x -> x.kind == Kind.Audio && x.id != "cue" } == true }
+            ?: throw Trouble("The music that goes with this CUE file isn't in the same folder. It should be called $file")
+        return CueFacts(sound, album, artist, date, good.mapIndexed { i, s -> Song(s.number, s.title, s.artist ?: artist, s.at!!, good.getOrNull(i + 1)?.at) }, media(w, sound))
     }
 
     /** Phones store the extra brightness of an HDR photo as a second picture inside the first. */

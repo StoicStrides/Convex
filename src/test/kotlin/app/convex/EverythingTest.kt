@@ -149,6 +149,113 @@ class EverythingTest {
         assertTrue(to(m.file, "azw3").file.length() > 1000)
     }
 
+    @Test fun i_raw() = all(s.kept("camera.dng"), here)
+    @Test fun i_motionPhoto() = all(s.motion, here)
+    @Test fun i_drawingProgram() = all(s.kra, here)
+    @Test fun i_hdrScreenshot() = all(s.kept("screen.jxr"), here)
+    @Test fun i_djvu() = all(s.kept("scan.djvu"), here)
+    @Test fun i_email() = all(s.eml, here)
+    @Test fun i_savedPage() = all(s.mht, here)
+    @Test fun i_flyer() = all(s.odg, here)
+    @Test fun i_references() { all(s.bib, here); all(s.ris, here) }
+    @Test fun i_database() = all(s.db, here)
+    @Test fun i_survey() = all(s.kept("survey.sav"), here)
+    @Test fun i_activity() { all(s.kept("run.fit"), here); all(s.tcx, here) }
+    @Test fun i_archiveInParts() {
+        val big = File(s.dir, "big.bin").apply { writeBytes(java.util.Random(1).let { r -> ByteArray(300_000).also(r::nextBytes) }) }
+        c.work(s.dir, Choices()) { w -> w.run(w.tools.sevenZip, "a", "-v100k", "-mx0", File(s.dir, "parts.7z").path, big.path) }
+        for (id in listOf("zip", "7z")) {
+            val m = to(File(s.dir, "parts.7z.001"), id)
+            assertEquals("parts.$id", m.file.name)
+            c.work(m.file, Choices()) { w -> val d = w.freshDir(); w.run(w.tools.sevenZip, "x", "-o${d.path}", m.file.path); assertArrayEquals(big.readBytes(), File(d, "big.bin").readBytes()) }
+        }
+    }
+    @Test fun i_album() = all(s.cue, here)
+
+    @Test fun k_rawLooksLikeTheCamera() {
+        val m = to(s.kept("camera.dng"), "png")
+        assertTrue("${m.fidelity.notes}", m.fidelity.notes.any { "matched" in it })
+        c.work(m.file, Choices()) { w -> assertEquals(16, Look.picture(w, m.file, Formats["png"]).depth) }
+    }
+
+    @Test fun k_motionPhotosKeepTheirVideo() {
+        val look = c.look(s.motion, Choices())
+        assertTrue("mp4" in Planner.best(look, Planner.plans(look, Choices())).map { it.target.id })
+        val v = s.probe(to(s.motion, "mp4").file)
+        assertEquals(1, v.video.size); assertEquals(1, v.audio.size); assertEquals(1.0, v.seconds, 0.1)
+        assertTrue(to(s.motion, "png").fidelity.notes.any { "only the still" in it })
+        // JPEG XL can hold all of it, and gives the whole photo back.
+        if (System.getProperty("convex.engines") != null) { val x = to(s.motion, "jxl"); if (x.fidelity.loss == Loss.None) { val back = to(x.file, "jpg").file; assertArrayEquals(s.motion.readBytes(), back.readBytes()) } }
+        assertNull((c.look(s.jpg, Choices()).facts as PictureFacts).clip)
+    }
+
+    /** One file with Dolby Vision and HDR10+ as discs and phones have it, and one as streaming has it, with nothing to fall back on. */
+    @Test fun k_hdrGuidesComeAlong() {
+        val both = s.kept("dolby.mp4"); val only = s.kept("dolby5.mp4")
+        fun guides(m: Made) = s.probe(m.file).let { it.guides to it.video.first().dolby }
+        for (f in listOf(both, only)) for (id in listOf("mkv", "mov")) {
+            val m = to(f, id)
+            assertEquals("${f.name} to $id: ${m.fidelity.notes}", Loss.None, m.fidelity.loss)
+            assertTrue("${f.name} to $id", "Dolby" in guides(m).first)
+        }
+        assertEquals("dvh1", s.probe(to(to(only, "mkv").file, "mp4").file).video.first().tag)
+        if (System.getProperty("convex.engines") == null) return
+        // Made again as something smaller, the guides have to be written again too.
+        for (id in listOf("mp4", "mkv")) {
+            val m = to(both, id, Choices(quality = Quality.Small))
+            assertEquals("${m.fidelity.notes}", setOf("Dolby", "HDR10+", "Limits") to 8, guides(m))
+            assertEquals(5, guides(to(only, id, Choices(quality = Quality.Small))).second)
+        }
+        assertTrue("Dolby" in guides(to(both, "webm")).first)
+        assertTrue(to(both, "prores").let { it.fidelity.notes.any { n -> "becomes ordinary HDR" in n } && s.probe(it.file).video.first().hdr })
+        // Needs a graphics chip, and says so when there isn't one.
+        runCatching { to(only, "gifv") }.onFailure { assertTrue("$it", it is Trouble && "graphics chip" in it.message!!) }
+    }
+
+    @Test fun k_hdrScreenshotsStayHdr() {
+        val f = to(s.kept("screen.jxr"), "avif").file
+        assertEquals("smpte2084", s.probe(f).video.first().transfer)
+    }
+
+    @Test fun k_hdrIsEased() {
+        // Left as it is, HDR comes out grey. The brightest colours have to still be bright.
+        val g = javax.imageio.ImageIO.read(to(s.hdr, "gifv").file)
+        val all = (0 until g.width step 3).flatMap { x -> (0 until g.height step 3).map { y -> java.awt.Color(g.getRGB(x, y)) } }
+        assertTrue("It's washed out", all.maxOf { maxOf(it.red, it.green, it.blue) - minOf(it.red, it.green, it.blue) } > 200)
+    }
+
+    @Test fun k_emailsStayPrivate() {
+        val m = to(s.eml, "html")
+        val t = m.file.readText()
+        assertTrue("There's no picture in it", "src=\"data:image/jpeg;base64," in t)
+        assertFalse("It would tell the sender that it was opened", " src=\"https:" in t)
+        assertTrue("héllo" in t && "Nötes" in t)
+        assertEquals("attached", m.file.parentFile.walk().first { it.name == "slides.txt" }.readText())
+        assertTrue("src=\"data:image/jpeg;base64," in to(s.mht, "html").file.readText())
+    }
+
+    @Test fun k_albumsAreSplitExactly() {
+        val d = to(s.cue, "flac").file
+        assertEquals(listOf("01 First_ one.flac", "02 Second.flac"), d.list()!!.sorted())
+        val sizes = d.listFiles()!!.sorted().map { f -> c.work(f, Choices()) { w -> w.run(w.tools.ffmpeg, "-v", "error", "-y", "-i", f.path, "-f", "s16le", File(w.dir, "x.raw").path); File(w.dir, "x.raw").readBytes() } }
+        val whole = c.work(s.wav, Choices()) { w -> w.run(w.tools.ffmpeg, "-v", "error", "-y", "-i", s.wav.path, "-f", "s16le", File(w.dir, "x.raw").path); File(w.dir, "x.raw").readBytes() }
+        assertEquals(52920 * 4, sizes[0].size)
+        assertArrayEquals(whole, sizes[0] + sizes[1])
+        val tags = c.work(d, Choices()) { w -> w.run(w.tools.ffprobe, "-v", "error", "-show_entries", "format_tags", File(d, "02 Second.flac").path).out }
+        for (x in listOf("Second", "Guest", "Album", "1999", "2/2")) assertTrue("$x isn't in $tags", x in tags)
+    }
+
+    @Test fun k_tablesComeOutRight() {
+        val t = to(s.kept("survey.sav"), "csv").file.readText()
+        assertTrue(t, "Zoë" in t && "31" in t && "Tea" in t && "nan" !in t.lowercase())
+        val j = to(s.db, "json").file.readText()
+        assertTrue(j, "odd name" in j && "Zoë" in j)
+        val g = to(s.kept("run.fit"), "gpx").file.readText()
+        assertTrue(g, "53.8" in g && "2024" in g && "<ele>40" in g)
+        assertTrue("Foxes" in to(s.bib, "html").file.readText())
+        assertTrue("first page" in to(s.kept("scan.djvu"), "txt").file.readText())
+    }
+
     private fun kindle(name: String, how: String) = File(s.dir, name).also { f ->
         c.work(f, Choices()) { w -> w.run(listOf(w.tools.python!!.first()), File("engines/test_kfx.py").absolutePath, how, f.path).let { assertTrue(it.err, f.isFile) } }
     }

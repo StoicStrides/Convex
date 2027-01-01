@@ -26,11 +26,44 @@ object Pictures {
         else -> f.path
     }
 
+    /** Kinds that the helper opens, after which they're pictures like any other. */
+    val opened = setOf("jxr", "icns", "kra")
+
+    private val realHdr = setOf("avif", "jxl")
+
+    /** A Windows HDR screenshot, into a kind of picture that can hold all of its brightness. */
+    private fun bright(w: Work, s: Source, to: Format): File? {
+        val png = w.fresh("png")
+        if (!w.help("flat-picture", "in" to s.file.path, "out" to png.path, "hdr" to true).optBoolean("hdr")) return null
+        val out = w.fresh(to.ending)
+        val q = w.choices.quality.ordinal
+        if (to.id == "jxl") w.run(w.tools.cjxl, "-d", listOf("0.4", "1", "2.5")[q], "-e", "7", png.path, out.path)
+        else for (how in listOf(listOf("libaom-av1", "-still-picture", "1", "-cpu-used", "4", "-pix_fmt", "yuv444p10le"), listOf("libsvtav1", "-pix_fmt", "yuv420p10le"))) {
+            w.run(w.tools.ffmpeg, *(listOf("-v", "error", "-nostdin", "-y", "-i", png.path, "-vf", "scale=out_color_matrix=bt2020:out_range=pc,format=" + how.last(), "-frames:v", "1", "-c:v") + how +
+                listOf("-crf", "${listOf(10, 20, 32)[q]}", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-color_range", "pc", "-f", "avif", out.path)).toTypedArray())
+            if (out.length() > 0) break
+        }
+        if (out.length() == 0L) return null
+        w.notes += "All of its HDR brightness is kept"
+        return out
+    }
+
+    fun open(w: Work, f: File, format: Format): File {
+        val out = w.fresh("png")
+        val raw = format.id == "raw"
+        val found = w.help(if (raw) "raw" else "flat-picture", "in" to f.path, "out" to out.path)
+        if (found.optBoolean("matched")) w.notes += "Colours matched to the camera's own version"
+        if (found.optBoolean("small")) w.notes += "Only the small preview could be taken out. Export from the program that made it for full size"
+        if (found.optBoolean("eased")) w.notes += "The extra HDR brightness was eased into what an ordinary picture can show"
+        return out
+    }
+
     private val srgb by lazy { ICC_Profile.getInstance(ColorSpace.CS_sRGB).data }
 
     fun plan(s: Source, to: Format, c: Choices): Plan? {
         if (c.cutout) return cutout(s, to, c)
         val p = s.facts as? PictureFacts ?: return null
+        if (p.clip != null && to.kind == Kind.Video) return clip(s, p.clip, to, c)
         val moves = p.frames > 1 && s.format.id in setOf("gif", "webp", "avif", "png")
         if (to.kind == Kind.Video) return if (moves) Media.moving(s, to, c) else null
         if (to.id == "pdf") return pdf(s, p, c)
@@ -48,11 +81,13 @@ object Pictures {
         if (to.id == "gif" || to.id == "xpm") lose(Loss.Some, "Only 256 colours")
         if (to.id == "xbm") lose(Loss.Some, "Only black and white")
         if (to.id == "ico" && maxOf(p.width, p.height) > 256) lose(Loss.Some, "Icons are 256 pixels at most")
-        if (s.format.id == "raw") lose(Loss.Some, "The photo is developed, so keep the RAW if you might edit it later")
+        if (s.format.id == "raw") lose(Loss.Some, "The photo is developed to look as the camera showed it. Keep the RAW if you might edit it later")
         if (s.format.id in setOf("svg", "wmf")) lose(Loss.Some, "The drawing becomes pixels, so it won't stay sharp at every size")
         if (moves) lose(Loss.Some, "Only the first frame, since ${to.name} can't move")
         if (p.glow && !whole) lose(Loss.Some, "The extra HDR brightness is left out. The normal photo is all there")
-        if (s.format.id in setOf("psd", "xcf")) lose(Loss.Some, "Layers become one picture")
+        if (p.clip != null && !whole) lose(Loss.Some, "It's a motion photo, and only the still is kept. Choose MP4 for its ${clipLong(p.clip)} of video")
+        if (s.format.id == "jxr" && to.id !in realHdr) lose(Loss.Some, "HDR brightness is eased into what an ordinary picture can show")
+        if (s.format.id in setOf("psd", "xcf", "kra")) lose(Loss.Some, "Layers become one picture")
         if (p.alpha && !h.alpha && to.id != "gif" && to.id != "xpm") lose(Loss.Some, "See-through areas turn white")
         if (p.float && h.depth < 32 && to.id !in setOf("exr", "hdr")) lose(Loss.Some, "The huge brightness range is cut down")
         else if (p.depth > h.depth && h.depth > 1 && to.id != "gif" && to.id != "xpm") lose(if (h.depth >= 10) Loss.Little else Loss.Some, "${p.depth}-bit colour becomes ${h.depth}-bit")
@@ -103,8 +138,32 @@ object Pictures {
         }) { w, out -> if (to.id == "pdf") Papers.opens(w, out, "pdf") else if (w.run(w.tools.identify, "-ping", "-format", "%w\n", out.path).out.isBlank()) throw Failure("The new picture didn't open again afterwards, so it wasn't kept", ""); f }
     }
 
+    private fun clipLong(c: Clip) = "%.1f seconds".format(c.facts.seconds)
+
+    /** The video out of a motion photo. */
+    private fun clip(s: Source, clip: Clip, to: Format, c: Choices): Plan? {
+        val mp4 = Formats["mp4"]
+        val seen = Media.plan(Source(s.file, mp4, clip.facts), to, c) ?: return null
+        val f = Fidelity(seen.fidelity.loss, listOf("The ${clipLong(clip)} of video from inside the photo") + seen.fidelity.notes)
+        var real: Plan? = null
+        return Plan(to, f, { w ->
+            val out = w.fresh("mp4")
+            java.io.RandomAccessFile(s.file, "r").use { r ->
+                r.seek(clip.at)
+                out.outputStream().use { o -> val b = ByteArray(1 shl 16); var left = clip.size; while (left > 0) { val n = r.read(b, 0, minOf(left, b.size.toLong()).toInt()); if (n < 0) break; o.write(b, 0, n); left -= n } }
+            }
+            Media.plan(Source(out, mp4, Look.media(w, out)), to, c)!!.also { real = it }.make(w)
+        }) { w, out -> real!!.check(w, out) }
+    }
+
     private fun make(w: Work, s: Source, p: PictureFacts, to: Format, h: Holds, exact: Boolean, whole: Boolean, pages: Boolean): File {
-        val from = w.plain(s.file, if (s.format.id == "raw") s.file.extension.lowercase().ifEmpty { "dng" } else s.format.ending.let { if (s.format.id == "wmf") s.file.extension.lowercase() else it })
+        if (s.format.id == "jxr" && to.id in realHdr && !pages) bright(w, s, to)?.let { return it }
+        if (s.format.id == "raw" || s.format.id in opened) {
+            w.doing(if (s.format.id == "raw") "Developing" else "Converting")
+            val png = open(w, s.file, s.format)
+            return make(w, Source(png, Formats["png"], NoFacts), p, to, h, exact, whole = false, pages = false)
+        }
+        val from = w.plain(s.file, s.format.ending.let { if (s.format.id == "wmf") s.file.extension.lowercase() else it })
         val out = w.fresh(to.ending)
         if (whole && w.tools.cjxl != null) {
             val said = w.run(w.tools.cjxl, "--lossless_jpeg=1", "-e", "7", from.path, out.path)
@@ -124,7 +183,6 @@ object Pictures {
             val longest = maxOf(p.width, p.height, 1)
             words += listOf("-background", "none", "-density", (96.0 * maxOf(1.0, 2048.0 / longest)).coerceAtMost(2400.0).toInt().toString())
         }
-        if (s.format.id == "raw") words += listOf("-define", "dng:use-camera-wb=true", "-define", "dng:output-color=1")
         words += named(from, s.format) + if (pages) "" else "[0]"
         words += "-quiet"
         if (s.format.id != "tiff" || !pages) words += "-auto-orient"

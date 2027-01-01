@@ -29,6 +29,8 @@ class Tools(private val root: File?) {
     val identify by lazy { at("magick", "magick.exe")?.plus("identify") ?: known("identify") }
     val cjxl by lazy { at("jxl", "cjxl.exe") ?: known("cjxl") }
     val djxl by lazy { at("jxl", "djxl.exe") ?: known("djxl") }
+    val hdr10plus by lazy { at("hdr", "hdr10plus_tool.exe") ?: known("hdr10plus_tool") }
+    val ddjvu by lazy { at("djvu", "ddjvu.exe") ?: known("ddjvu") }
     val exif by lazy { at("exiftool", "exiftool.exe") ?: known("exiftool") }
     val pandoc by lazy { at("pandoc", "pandoc.exe") ?: known("pandoc") }
     val calibre by lazy { at("calibre", "ebook-convert.exe") ?: known("ebook-convert") }

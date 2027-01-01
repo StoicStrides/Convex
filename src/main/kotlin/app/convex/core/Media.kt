@@ -30,7 +30,23 @@ object Media {
     /** Anything that could be pointed at another computer from inside a playlist is turned off. */
     private val local = listOf("-protocol_whitelist", "file,pipe,crypto,data")
 
+    /** Eases HDR into ordinary colours. Without it, everything comes out grey and washed out. */
+    private const val EASE = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,"
+
+    @Volatile private var graphics: Boolean? = null
+
+    /** Dolby Vision without a fallback has to be worked out by the graphics chip. This turns it into ordinary HDR, or ordinary colours. */
+    private fun undolby(w: Work, hdr: Boolean): String {
+        val how = if (hdr) "libplacebo=colorspace=bt2020nc:color_primaries=bt2020:color_trc=smpte2084:range=tv:format=yuv420p10le" else "libplacebo=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:tonemapping=bt.2390:format=yuv420p"
+        val able = graphics ?: (w.run(w.tools.ffmpeg, "-v", "error", "-nostdin", "-f", "lavfi", "-i", "color=gray:s=64x64:d=0.1", "-vf", "libplacebo=format=yuv420p", "-frames:v", "1", "-f", "null", "-").code == 0).also { graphics = it }
+        if (!able) throw Trouble("This is a kind of Dolby Vision that only a graphics chip can turn into other colours, and this PC's couldn't be used. MKV and MP4 keep it just as it is")
+        return "$how,"
+    }
+
+    private fun ease(w: Work, v: Track) = if (v.dolbyOnly) undolby(w, hdr = false) else EASE
+
     fun plan(s: Source, to: Format, c: Choices): Plan? {
+        (s.facts as? CueFacts)?.let { return songs(it, to, c) }
         val m = s.facts as? MediaFacts ?: return null
         return when {
             to.kind == Kind.Audio -> if (m.audio.isEmpty()) null else audio(s, m, to, c)
@@ -60,14 +76,22 @@ object Media {
         val words = mutableListOf("-map", "0:${v.index}")
         if (keepVideo) {
             words += listOf("-c:v", "copy")
-            if (v.codec == "hevc" && box.muxer in setOf("mp4", "mov")) words += listOf("-tag:v", "hvc1")
+            if (v.codec == "hevc" && box.muxer in setOf("mp4", "mov")) words += listOf("-tag:v", if (v.dolbyOnly && to.id != "mov") "dvh1" else "hvc1")
+            else if (v.codec == "hevc" && v.tag.startsWith("dv")) words += listOf("-tag:v", "hvc1")
+            if (v.hdr) notes += listOfNotNull("Dolby Vision".takeIf { v.dolby > 0 || m.rpu }, "HDR10+".takeIf { m.plus }).joinToString(" and ").ifEmpty { "HDR" } + " stays exactly as it was"
         } else {
             lose(Loss.Little, if (c.quality == Quality.Small) "The picture is squeezed to make the file smaller"
                 else if (to.id == "prores") "Made to be edited many times over without wearing out"
                 else "${to.name} can't hold ${pretty(v.codec)}, so the picture is made again at very high quality")
-            if (v.hdr && !deepBox) lose(Loss.Some, "HDR isn't possible in ${to.name}, so colours will look duller")
+            if (v.hdr && !deepBox) lose(Loss.Some, "HDR isn't possible in ${to.name}, so colours are eased into ordinary ones")
             else if (v.deep && !deepBox) lose(Loss.Some, "10-bit colour becomes 8-bit")
-            if (v.dolbyOnly) lose(Loss.Some, "It's in a kind of Dolby Vision whose colours may come out wrong. MKV or MP4 keeps it as it is")
+            else if (v.hdr) {
+                val kept = guidesKept(to.id, m)
+                if (kept.isNotEmpty()) notes += kept.joinToString(" and ") { if (it == "Dolby") "Dolby Vision" else it } + (if (kept.size == 1) " comes" else " come") + " along too"
+                if (m.rpu && "Dolby" !in kept) lose(Loss.Some, if (v.dolby == 7) "Dolby Vision from a Blu-ray becomes ordinary HDR. MKV at a higher quality keeps it" else "Dolby Vision becomes ordinary HDR")
+                if (m.plus && "HDR10+" !in kept) lose(Loss.Some, "HDR10+ becomes ordinary HDR")
+            }
+            if (Regex("4[24][24]p|gbr").containsMatchIn(v.pixels) && !v.pixels.contains("420") && to.id !in setOf("prores", "mxf") && !v.seeThrough) lose(Loss.Little, "The finest colour detail is halved, since most players can't show it")
             if (v.seeThrough && (to.id !in setOf("webm", "prores", "mov") || to.id == "webm" && !vp9)) lose(Loss.Some, "See-through areas turn black")
             if (to.id in setOf("avi", "wmv", "mpg", "flv", "ogv", "3gp")) lose(Loss.Some, "${to.name} is an old format, so expect it to look a little worse")
         }
@@ -95,7 +119,7 @@ object Media {
         val f = Fidelity(loss, notes.distinct())
         return Plan(to, f, { w ->
             val out = w.fresh(to.ending)
-            val picture = if (keepVideo) emptyList() else pictureFor(w, to.id, v, c)
+            val picture = if (keepVideo) emptyList() else pictureFor(w, s.file, to.id, m, c)
             val head = if (m.container.contains("avi") || m.container.contains("mpeg")) listOf("-fflags", "+genpts") else emptyList()
             ffmpeg(w, m.seconds, head + local + listOf("-i", s.file.path) + words + picture + listOf("-map_metadata", "0", "-map_chapters", "0", "-max_muxing_queue_size", "4096") +
                 box.more + listOf("-f", box.muxer), out)
@@ -134,13 +158,28 @@ object Media {
     /** Whether there's an NVIDIA card here that can make videos. */
     fun hasCard(w: Work): Boolean = card ?: (w.run(w.tools.ffmpeg, "-hide_banner", "-v", "error", "-f", "lavfi", "-i", "color=black:s=640x360:d=0.2", "-c:v", "hevc_nvenc", "-f", "null", "-").code == 0).also { card = it }
 
-    private fun pictureFor(w: Work, to: String, v: Track, c: Choices): List<String> {
+    /** Which frame by frame guides can be written again with a new picture. */
+    private fun guidesKept(to: String, m: MediaFacts): List<String> {
+        val v = m.video.first()
+        return when (to) {
+            // Half of a Blu-ray's Dolby Vision is in its second layer, and the guide is wrong without it.
+            "mp4", "mkv", "mov", "ts" -> listOfNotNull("Dolby".takeIf { m.rpu && v.dolby != 7 }, "HDR10+".takeIf { m.plus && v.codec == "hevc" && !v.dolbyOnly })
+            "webm" -> listOfNotNull("Dolby".takeIf { m.rpu && v.dolby != 7 && !v.dolbyOnly })
+            else -> emptyList()
+        }
+    }
+
+    private fun pictureFor(w: Work, file: File, to: String, m: MediaFacts, c: Choices): List<String> {
+        val v = m.video.first()
+        val kept = guidesKept(to, m)
         val q = c.quality.ordinal
         val deep = v.deep || v.hdr
-        val even = "pad=ceil(iw/2)*2:ceil(ih/2)*2"
+        val plainOnly = to in setOf("avi", "wmv", "mpg", "mxf", "ogv", "3gp", "flv")
+        val even = (if (v.hdr && plainOnly) ease(w, v) else if (v.dolbyOnly && "Dolby" !in kept) undolby(w, hdr = true) else "") + "pad=ceil(iw/2)*2:ceil(ih/2)*2"
+        val full = Regex("444|gbr").containsMatchIn(v.pixels)
         val steady = listOf("-fps_mode", "passthrough")
         // How the colours are meant, passed on so that nothing looks washed out.
-        val colours = listOf("color_primaries" to "-color_primaries", "color_transfer" to "-color_trc", "color_space" to "-colorspace").flatMap { (k, o) ->
+        val colours = if (v.dolbyOnly) emptyList() else listOf("color_primaries" to "-color_primaries", "color_transfer" to "-color_trc", "color_space" to "-colorspace").flatMap { (k, o) ->
             v.o.optString(k).takeIf { it.isNotEmpty() && it != "unknown" && it != "gbr" }?.let { listOf(o, it) } ?: emptyList()
         } + (v.o.optString("color_range").takeIf { it == "tv" || it == "pc" }?.let { listOf("-color_range", it) } ?: emptyList())
         // These old formats only know a few speeds.
@@ -148,8 +187,9 @@ object Media {
             .minBy { kotlin.math.abs(it.first - v.fps) }.second
         return when (to) {
             "webm" -> if (v.seeThrough && vp9) listOf("-c:v", "libvpx-vp9", "-crf", "${listOf(12, 22, 34)[q]}", "-b:v", "0", "-row-mt", "1", "-pix_fmt", "yuva420p", "-vf", even) + steady
-            else listOf("-c:v", "libsvtav1", "-preset", "${listOf(4, 6, 6)[q]}", "-crf", "${listOf(14, 24, 36)[q]}", "-pix_fmt", "yuv420p10le", "-g", "240", "-vf", even) + steady + colours
-            "prores" -> listOf("-c:v", "prores_ks", "-profile:v", if (v.seeThrough) "4444" else listOf("hq", "standard", "lt")[q], "-vendor", "apl0", "-pix_fmt", if (v.seeThrough) "yuva444p10le" else "yuv422p10le") + steady + colours
+            else listOf("-c:v", "libsvtav1", "-preset", "${listOf(4, 6, 6)[q]}", "-crf", "${listOf(14, 24, 36)[q]}", "-pix_fmt", "yuv420p10le", "-g", "240", "-vf", even) + (if ("Dolby" in kept) listOf("-dolbyvision", "1") else emptyList()) + steady + colours
+            "prores" -> listOf("-c:v", "prores_ks", "-profile:v", if (v.seeThrough || full && q == 0) "4444" else listOf("hq", "standard", "lt")[q], "-vendor", "apl0",
+                "-pix_fmt", if (v.seeThrough) "yuva444p10le" else if (full && q == 0) "yuv444p10le" else "yuv422p10le") + (if (v.dolbyOnly) listOf("-vf", even) else emptyList()) + steady + colours
             "avi" -> listOf("-c:v", "mpeg4", "-vtag", "xvid", "-q:v", "${listOf(2, 4, 8)[q]}", "-bf", "0", "-pix_fmt", "yuv420p", "-vf", even)
             "wmv" -> listOf("-c:v", "wmv2", "-q:v", "${listOf(2, 4, 8)[q]}", "-pix_fmt", "yuv420p", "-vf", even)
             "mpg" -> listOf("-c:v", "mpeg2video", "-q:v", "${listOf(2, 4, 8)[q]}", "-r", speed, "-pix_fmt", "yuv420p", "-vf", even)
@@ -159,13 +199,25 @@ object Media {
             else -> {
                 val newer = deep || maxOf(v.width, v.height) > 4096 || c.quality == Quality.Small
                 val pixels = if (deep) "yuv420p10le" else "yuv420p"
-                if (c.graphicsCard && hasCard(w)) listOf("-c:v", if (newer) "hevc_nvenc" else "h264_nvenc", "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", "${listOf(15, 21, 28)[q]}", "-b:v", "0",
+                // Only the processor's way of making videos can write these guides.
+                if (c.graphicsCard && kept.isEmpty() && hasCard(w)) listOf("-c:v", if (newer) "hevc_nvenc" else "h264_nvenc", "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", "${listOf(15, 21, 28)[q]}", "-b:v", "0",
                     "-pix_fmt", if (deep) "p010le" else "yuv420p", "-vf", even) + (if (newer) listOf("-tag:v", "hvc1") else emptyList()) + steady + colours
-                else if (newer) listOf("-c:v", "libx265", "-preset", if (q == 0) "slow" else "medium", "-crf", "${listOf(15, 20, 26)[q]}", "-pix_fmt", pixels, "-vf", even, "-x265-params", "log-level=error") +
-                    (if (to != "mkv" && to != "ts") listOf("-tag:v", "hvc1") else emptyList()) + steady + colours
+                else if (newer) listOf("-c:v", "libx265", "-preset", if (q == 0) "slow" else "medium", "-crf", "${listOf(15, 20, 26)[q]}", "-pix_fmt", pixels, "-vf", even,
+                    "-x265-params", "log-level=error" + (if (v.transfer == "smpte2084") ":hdr10-opt=1" else "") + if ("HDR10+" in kept) hdr10plus(w, file, v) else "") +
+                    // Dolby Vision has to promise never to go above some speed. This one is far out of reach.
+                    (if ("Dolby" in kept) listOf("-dolbyvision", "1", "-maxrate", "160M", "-bufsize", "160M") else emptyList()) +
+                    (if (to != "mkv" && to != "ts") listOf("-tag:v", if (v.dolbyOnly && to != "mov") "dvh1" else "hvc1") else emptyList()) + steady + colours
                 else listOf("-c:v", "libx264", "-preset", "slow", "-crf", "${listOf(14, 19, 25)[q]}", "-pix_fmt", pixels, "-vf", even) + steady + colours
             }
         }
+    }
+
+    /** Takes the HDR10+ guide out of the original, for the new picture to be made with. */
+    private fun hdr10plus(w: Work, file: File, v: Track): String {
+        w.doing("Reading HDR10+")
+        val out = File(w.dir, "hdr10plus.json")
+        w.help("hdr10plus", "in" to file.path, "track" to v.index, "out" to out.path, "ffmpeg" to w.tools.ffmpeg!!.first(), "tool" to (w.tools.hdr10plus ?: return "").first())
+        return if (out.length() > 0) ":dhdr10-info=${out.name}" else ""
     }
 
     /** Moving pictures without sound. */
@@ -177,10 +229,11 @@ object Media {
         val notes = listOfNotNull(
             if (gif) "Only 256 colours at a time" else "Squeezed a little", "No sound".takeIf { m.audio.isNotEmpty() },
             "Made smaller, to $wide pixels wide".takeIf { v.width > wide }, "$fps frames a second".takeIf { v.fps > fps + 0.5 },
+            "HDR colours are eased into ordinary ones".takeIf { v.hdr },
             "It's long, so the file will be huge".takeIf { m.seconds > 45 },
         )
         val f = Fidelity(Loss.Some, notes)
-        return Plan(to, f, { w -> frames(w, s.file, m.seconds, to, minOf(fps.toDouble(), v.fps.takeIf { it > 0 } ?: 25.0), wide, c, emptyList()) }) { w, out ->
+        return Plan(to, f, { w -> frames(w, s.file, m.seconds, to, minOf(fps.toDouble(), v.fps.takeIf { it > 0 } ?: 25.0), wide, c, emptyList(), v.takeIf { it.hdr }) }) { w, out ->
             // The video converter can make a moving WebP, but it can't open one.
             if (gif) check(w, s, m, out, f, copied = false)
             else if (w.run(w.tools.identify, "-ping", "-format", "%w\n", out.path).out.lines().count(String::isNotEmpty) < 1) throw Failure("The new picture didn't open again afterwards, so it wasn't kept", "")
@@ -188,9 +241,41 @@ object Media {
         }
     }
 
-    private fun frames(w: Work, file: File, seconds: Double, to: Format, fps: Double, wide: Int, c: Choices, head: List<String>): File {
+    /** Each song of an album that was copied as one long track, cut at the exact sample. */
+    private fun songs(q: CueFacts, to: Format, c: Choices): Plan? {
+        if (to.kind != Kind.Audio || to.id in setOf("m4b", "m4r")) return null
+        val flac = Formats["flac"]
+        val a = q.facts.audio.first()
+        val one = plan(Source(q.sound, if (a.exact) flac else Look.format(q.sound) ?: flac, q.facts), to, c) ?: plan(Source(q.sound, Formats["wav"], q.facts), to, c) ?: return null
+        val f = Fidelity(if (a.exact && to.id in exactSound) Loss.None else maxOf(Loss.Little, one.fidelity.loss), listOf("${q.songs.size} songs, each in its own file with its name and number"))
+        return Plan(to, f, { w ->
+            val d = w.freshDir()
+            val digits = maxOf(2, q.songs.maxOf { it.number }.toString().length)
+            q.songs.forEachIndexed { i, s ->
+                w.doing("Song ${i + 1} of ${q.songs.size}")
+                val cut = w.fresh("flac")
+                val ends = s.to?.let { ":end_sample=${it * a.rate / 75}" } ?: ""
+                val tags = listOf("title" to s.title, "artist" to s.artist, "album" to q.album, "album_artist" to q.artist, "date" to q.date, "track" to "${s.number}/${q.songs.size}").filter { it.second != null }.flatMap { listOf("-metadata", "${it.first}=${it.second}") }
+                ffmpeg(w, 0.0, local + listOf("-i", q.sound.path, "-map", "0:${a.index}") + (q.facts.cover?.let { listOf("-map", "0:${it.index}", "-c:v", "copy", "-disposition:v:0", "attached_pic") } ?: emptyList()) +
+                    listOf("-af", "atrim=start_sample=${s.from * a.rate / 75}$ends,asetpts=PTS-STARTPTS", "-c:a", "flac", "-sample_fmt", if (a.exact && a.bits <= 16) "s16" else "s32") +
+                    (if (a.exact && a.bits <= 16) emptyList() else listOf("-bits_per_raw_sample", "24")) + listOf("-map_metadata", "0", "-map_chapters", "-1") + tags + listOf("-f", "flac"), cut)
+                val name = (s.number.toString().padStart(digits, '0') + (s.title?.let { " $it" } ?: "")).replace(Regex("[\\\\/:*?\"<>|]"), "_").trim(' ', '.').take(120)
+                val done = if (to.id == "flac") cut else plan(Source(cut, flac, Look.media(w, cut)), to, c)!!.let { p -> p.make(w).also { p.check(w, it) } }
+                done.renameTo(File(d, "$name.${to.ending}"))
+                w.progress((i + 1f) / q.songs.size)
+            }
+            d
+        }) { w, out ->
+            w.doing("Checking")
+            val all = out.listFiles()!!
+            if (all.size != q.songs.size) throw Failure("Some songs are missing, so they weren't kept", "${all.size} of ${q.songs.size}")
+            f
+        }
+    }
+
+    private fun frames(w: Work, file: File, seconds: Double, to: Format, fps: Double, wide: Int, c: Choices, head: List<String>, hdr: Track? = null): File {
         val out = w.fresh(to.ending)
-        val size = "fps=$fps,scale='min($wide,iw)':-2:flags=lanczos"
+        val size = (if (hdr != null) ease(w, hdr) else "") + "fps=$fps,scale='min($wide,iw)':-2:flags=lanczos"
         ffmpeg(w, seconds, head + local + listOf("-i", file.path) + if (to.id == "gifv")
             listOf("-filter_complex", "[0:v:0]$size,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle", "-loop", "0", "-f", "gif")
         else listOf("-map", "0:v:0", "-vf", size, "-c:v", "libwebp_anim", "-q:v", "${listOf(92, 80, 60)[c.quality.ordinal]}", "-compression_level", "5", "-loop", "0", "-f", "webp"), out)
@@ -216,7 +301,7 @@ object Media {
             if (to.id == "gifv" || to.id == "webpv") return@Plan frames(w, file, m.seconds, to, v.fps.coerceIn(1.0, 50.0), p.width, c, emptyList())
             val box = boxes[to.id] ?: throw Trouble("That isn't possible")
             val out = w.fresh(to.ending)
-            ffmpeg(w, m.seconds, local + listOf("-i", file.path, "-map", "0:v:0") + pictureFor(w, to.id, v, c) + box.more + listOf("-f", box.muxer), out)
+            ffmpeg(w, m.seconds, local + listOf("-i", file.path, "-map", "0:v:0") + pictureFor(w, file, to.id, m, c) + box.more + listOf("-f", box.muxer), out)
             out
         }) { w, out -> if (to.id != "webpv" && Look.media(w, out).video.isEmpty()) throw Failure("The new video didn't open again afterwards, so it wasn't kept", ""); f }
     }
@@ -401,7 +486,15 @@ object Media {
         val now = Look.media(w, out)
         if (now.video.isEmpty()) throw Failure("The new video didn't open again afterwards, so it wasn't kept", "")
         if (m.seconds > 0 && kotlin.math.abs(now.seconds - m.seconds) > maxOf(1.5, m.seconds * 0.02)) throw Failure("The new video came out the wrong length, so it wasn't kept", "${now.seconds} instead of ${m.seconds}")
-        if (!copied) return f
+        // What was promised about HDR is only said once it's been seen in the new file.
+        val before = if (copied) m.guides else guidesKept(s.format.id.let { out.extension.lowercase().let { e -> if (e == "mov" && now.video.first().codec == "prores") "prores" else e } }, m).toSet()
+        val lost = before - now.guides
+        val kept = when {
+            "Dolby" in lost -> "Dolby Vision didn't come across, so it plays as ordinary HDR"
+            "HDR10+" in lost -> "HDR10+ didn't come across, so it plays as ordinary HDR"
+            else -> null
+        }.let { why -> if (why == null) f else Fidelity(Loss.Some, listOf(why) + f.notes.filter { "come along" !in it && "comes along" !in it && "stays exactly" !in it }) }
+        if (!copied) return kept
         fun sum(file: File, t: Track) = w.run(w.tools.ffmpeg, "-v", "error", "-nostdin", *local.toTypedArray(), "-i", file.path, "-map", "0:${t.index}", "-c", "copy", "-f", "streamhash", "-hash", "md5", "-").out.substringAfter("MD5=", "").trim()
         val says = when {
             sum(s.file, m.video.first()).let { it.isNotEmpty() && it == sum(out, now.video.first()) } -> "Checked: the picture is exactly the same"
@@ -409,7 +502,7 @@ object Media {
             seen(w, s.file, m.video.first()).let { it.isNotEmpty() && it == seen(w, out, now.video.first()) } -> if (m.seconds <= 60) "Checked: the picture is exactly the same" else "Checked: the first minute of picture is exactly the same"
             else -> null
         }
-        return if (says != null) Fidelity(f.loss, listOf(says) + f.notes) else f
+        return if (says != null) Fidelity(kept.loss, listOf(says) + kept.notes) else kept
     }
 
     /** Sums up every frame of the first minute, as it looks when it's played. */

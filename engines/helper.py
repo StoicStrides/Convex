@@ -403,6 +403,8 @@ def data_read(path, kind):
         sheets = {s.title: things_from([list(r) for r in s.iter_rows(values_only=True)]) for s in book.worksheets}
         sheets = {k: v for k, v in sheets.items() if v} or sheets
         return next(iter(sheets.values())) if len(sheets) == 1 else sheets
+    if kind in ("sqlite", "sav"):
+        return tables_in(path, kind)
     text = read_text(path)
     try:
         if kind == "json":
@@ -544,6 +546,153 @@ def data(a):
     data_write(data_read(a["in"], a["from"]), a["out"], a["to"])
 
 
+def tables_in(path, kind):
+    """Files full of tables, from databases and statistics programs."""
+    if kind == "sqlite":
+        import sqlite3
+        # Only ever read, and never changed, even by the tidying up that SQLite likes to do.
+        db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
+        db.text_factory = lambda b: b.decode("utf-8", "replace")
+        try:
+            names = [r[0] for r in db.execute("select name from sqlite_master where type='table' and name not like 'sqlite_%' order by name")]
+            out = {}
+            for n in names:
+                c = db.execute('select * from "' + n.replace('"', '""') + '"')
+                out[n] = things_from([[d[0] for d in c.description]] + [list(r) for r in c])
+        except sqlite3.DatabaseError as e:
+            raise Known("This database is damaged, or locked with a password") from e
+        finally:
+            db.close()
+        if not out:
+            raise Known("There are no tables in this database")
+        return next(iter(out.values())) if len(out) == 1 else out
+    import pyreadstat
+    read = {"por": pyreadstat.read_por, "dta": pyreadstat.read_dta, "sas7bdat": pyreadstat.read_sas7bdat, "xpt": pyreadstat.read_xport}.get(path.lower().rsplit(".", 1)[-1], pyreadstat.read_sav)
+    try:
+        columns, about = read(path, output_format="dict")
+        columns = {n: [about.variable_value_labels.get(n, {}).get(v, v) for v in vs] for n, vs in columns.items()}
+    except pyreadstat.ReadstatError as e:
+        raise Known("This file is damaged, or from a version that Convex doesn't know") from e
+    names = list(columns)
+    rows = zip(*(list(columns[n]) for n in names))
+    return [{n: (None if isinstance(v, float) and v != v else int(v) if isinstance(v, float) and v.is_integer() else v.item() if hasattr(v, "item") else v) for n, v in zip(names, r)} for r in rows]
+
+
+# ---------------------------------------------------------------- Emails and saved web pages
+
+def mail(a):
+    """An email or a saved web page, as one web page with its pictures inside. Anything attached goes in a folder."""
+    import html
+    import mimetypes
+    path = a["in"]
+    raw_ = Path(path).read_bytes()
+    parts, attached = {}, []
+    if raw_[:4] == b"\xd0\xcf\x11\xe0":
+        about, body, attached = outlook(path)
+    else:
+        import email
+        import email.policy
+        m = email.message_from_bytes(raw_, policy=email.policy.default)
+        about = [(k, str(m[k])) for k in ("From", "To", "Cc", "Date", "Subject") if m[k]]
+        page, words = None, None
+        for x in m.walk():
+            if x.is_multipart():
+                continue
+            kind, name = x.get_content_type(), x.get_filename()
+            data = x.get_payload(decode=True) or b""
+
+            def text():
+                try:
+                    return data.decode(x.get_content_charset() or "utf-8", "replace")
+                except LookupError:
+                    return data.decode("utf-8", "replace")
+            if kind == "text/html" and page is None and x.get_content_disposition() != "attachment":
+                page = text()
+                continue
+            if kind == "text/plain" and words is None and x.get_content_disposition() != "attachment":
+                words = text()
+                continue
+            where = [str(x["Content-ID"]).strip().strip("<>")] if x["Content-ID"] else []
+            where += [str(x["Content-Location"]).strip()] if x["Content-Location"] else []
+            for w in where:
+                parts[w] = (kind, data)
+            if x.get_content_disposition() == "attachment" or not where and name:
+                attached.append((name or "attachment" + (mimetypes.guess_extension(kind) or ""), data))
+        body = page if page is not None else "<pre style='white-space: pre-wrap; font: inherit'>" + html.escape(words or "") + "</pre>"
+    for w, (kind, data) in parts.items():
+        put_in = f"data:{kind};base64," + base64.b64encode(data).decode()
+        for way in {"cid:" + w, w, html.escape(w)}:
+            body = body.replace(f'"{way}"', f'"{put_in}"').replace(f"'{way}'", f"'{put_in}'")
+    # Nothing in here gets to run, or to say that it was opened.
+    body = re.sub(r"(?is)<script.*?</script>|<base[^>]*>", "", body)
+    body, online = re.subn(r"""(?is)(<(?:img|source|input|video|audio|iframe|embed)\b[^>]*?\s)((?:src|srcset|poster)\s*=\s*["']?\s*(?:https?:)?//)""", r"\1data-\2", body)
+    body = re.sub(r"(?is)<link\b[^>]*href\s*=\s*[\"']?\s*(?:https?:)?//[^>]*>|url\(\s*[\"']?(?:https?:)?//[^)]*\)", "", body)
+    saved_page = path.lower().endswith(("mht", "mhtml"))
+    top = "" if saved_page else "<table style='border-collapse: collapse; margin-bottom: 1.5em'>" + "".join(
+        f"<tr><td style='padding: 2px 12px 2px 0; vertical-align: top'><b>{html.escape(k)}</b></td><td>{html.escape(v)}</td></tr>" for k, v in about + ([("Attached", ", ".join(n for n, _ in attached))] if attached else [])) + "</table>"
+    title = html.escape(dict(about).get("Subject", "") or a.get("title", ""))
+    if re.search(r"(?i)<body[^>]*>", body):
+        page = re.sub(r"(?i)(<body[^>]*>)", lambda m: m.group(1) + top, body, count=1)
+        page = re.sub(r"(?i)<meta[^>]*charset[^>]*>", "", page)
+        page = re.sub(r"(?i)(<head[^>]*>)", lambda m: m.group(1) + '<meta charset="utf-8">', page, count=1) if re.search("(?i)<head", page) else '<meta charset="utf-8">' + page
+    else:
+        page = f'<!DOCTYPE html><html><head><meta charset="utf-8"><title>{title}</title></head><body>{top}{body}</body></html>'
+    Path(a["out"]).write_text(page, encoding="utf-8", errors="replace")
+    if attached and a.get("attached"):
+        d = Path(a["attached"])
+        d.mkdir(exist_ok=True)
+        used = set()
+        for n, data in attached:
+            n = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", n).strip(". ") or "attachment"
+            base, dot, ext = n.rpartition(".")
+            k, name = 2, n
+            while name.lower() in used:
+                name, k = (f"{base} ({k}).{ext}" if dot else f"{n} ({k})"), k + 1
+            used.add(name.lower())
+            (d / name).write_bytes(data)
+    say(attached=len(attached), online=online)
+
+
+def outlook(path):
+    """Outlook's own kind of saved email."""
+    import html
+    import olefile
+    o = olefile.OleFileIO(path)
+
+    def get(at, tag):
+        for kind, code in (("001F", "utf-16-le"), ("001E", "cp1252")):
+            f = at + [f"__substg1.0_{tag}{kind}"]
+            if o.exists(f):
+                return o.openstream(f).read().decode(code, "replace").rstrip("\0")
+        f = at + [f"__substg1.0_{tag}0102"]
+        return o.openstream(f).read() if o.exists(f) else None
+    headers = get([], "007D") or ""
+    date = re.search(r"(?im)^Date:\s*(.+)$", headers)
+    who = " ".join(x for x in (get([], "0C1A"), f"<{get([], '5D01') or get([], '0C1F')}>" if "@" in (get([], "5D01") or get([], "0C1F") or "") else "") if x)
+    about = [(k, v) for k, v in (("From", who), ("To", get([], "0E04")), ("Cc", get([], "0E03")), ("Date", date and date.group(1).strip()), ("Subject", get([], "0037"))) if v]
+    body = get([], "1013")
+    if isinstance(body, bytes):
+        code = re.search(rb"charset=[\"']?([\w-]+)", body)
+        try:
+            body = body.decode(code.group(1).decode() if code else "utf-8", "replace")
+        except LookupError:
+            body = body.decode("utf-8", "replace")
+    if not body:
+        body = "<pre style='white-space: pre-wrap; font: inherit'>" + html.escape(get([], "1000") or "") + "</pre>"
+    attached = []
+    for d in sorted({x[0] for x in o.listdir() if x[0].startswith("__attach")}):
+        data = get([d], "3701")
+        if not isinstance(data, bytes):
+            continue
+        name, cid, kind = get([d], "3707") or get([d], "3704") or "attachment", get([d], "3712"), get([d], "370E") or "image/png"
+        if cid and "cid:" + cid in body:
+            body = body.replace("cid:" + cid, f"data:{kind};base64," + base64.b64encode(data).decode())
+        else:
+            attached.append((name, data))
+    o.close()
+    return about, body, attached
+
+
 # ---------------------------------------------------------------- Maps
 
 def maps(a):
@@ -576,6 +725,34 @@ def maps(a):
                 for seg in n:
                     if local(seg.tag) == "trkseg":
                         things.append(("LineString", child(n, "name"), child(n, "desc"), [point(p) for p in seg if local(p.tag) == "trkpt"]))
+    elif kind == "tcx":
+        root = etree.parse(a["in"], safe).getroot()
+        for lap in root.iter("{*}Track"):
+            pts = [[float(p.findtext("{*}Position/{*}LongitudeDegrees")), float(p.findtext("{*}Position/{*}LatitudeDegrees")),
+                    float(p.findtext("{*}AltitudeMeters")) if p.findtext("{*}AltitudeMeters") else None, p.findtext("{*}Time")]
+                   for p in lap.iter("{*}Trackpoint") if p.find("{*}Position") is not None]
+            if pts:
+                things.append(("LineString", lap.getparent().getparent().get("Sport") if lap.getparent().getparent() is not None else None, None, pts))
+    elif kind == "fit":
+        import fitdecode
+        pts, sport = [], None
+        try:
+            with fitdecode.FitReader(a["in"], error_handling=fitdecode.ErrorHandling.IGNORE) as f:
+                for m in f:
+                    if m.frame_type != fitdecode.FIT_FRAME_DATA:
+                        continue
+                    if m.name == "session":
+                        sport = str(m.get_value("sport", fallback="") or "") or None
+                    lat, lon = m.get_value("position_lat", fallback=None), m.get_value("position_long", fallback=None)
+                    if m.name == "record" and lat is not None and lon is not None:
+                        up = m.get_value("enhanced_altitude", fallback=None)
+                        up = m.get_value("altitude", fallback=None) if up is None else up
+                        when = m.get_value("timestamp", fallback=None)
+                        pts.append([lon * 180 / 2 ** 31, lat * 180 / 2 ** 31, up, when.strftime("%Y-%m-%dT%H:%M:%SZ") if when else None])
+        except fitdecode.FitError as e:
+            raise Known("This activity is damaged") from e
+        if pts:
+            things.append(("LineString", sport and sport.capitalize(), None, pts))
     elif kind in ("kml", "kmz"):
         raw = Path(a["in"]).read_bytes()
         if kind == "kmz":
@@ -818,6 +995,209 @@ def locked(a):
     say(lock=lock)
 
 
+# ---------------------------------------------------------------- Pictures that need opening in their own way
+
+def save_deep(path, rgb, meaning=None):
+    """16 bits for each colour, as a PNG. `meaning` is the four numbers that say which kind of HDR it holds."""
+    import zlib
+    import cv2
+    ok, data = cv2.imencode(".png", rgb[..., ::-1], [cv2.IMWRITE_PNG_COMPRESSION, 2])
+    data = data.tobytes()
+    if meaning:
+        data = data[:33] + b"\0\0\0\4cICP" + meaning + zlib.crc32(b"cICP" + meaning).to_bytes(4, "big") + data[33:]
+    Path(path).write_bytes(data)
+
+
+def raw(a):
+    """Develops a camera RAW. Most hold the camera's own finished version too, and the colours are matched to that."""
+    import cv2
+    import numpy as np
+    import rawpy
+    try:
+        with rawpy.imread(a["in"]) as r:
+            shown = None
+            try:
+                t = r.extract_thumb()
+                if t.format == rawpy.ThumbFormat.JPEG:
+                    shown = cv2.imdecode(np.frombuffer(t.data, np.uint8), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)[..., ::-1]
+            except Exception:
+                pass
+            say(progress=0.2)
+            line = r.postprocess(use_camera_wb=True, no_auto_bright=True, gamma=(1, 1), output_bps=16, output_color=rawpy.ColorSpace.sRGB)
+            say(progress=0.6)
+            how = None
+            if shown is not None and max(shown.shape[:2]) >= 600:
+                how = match(line, shown)
+            if how is None:
+                out = r.postprocess(use_camera_wb=True, output_bps=16)
+    except (rawpy.LibRawError, OSError) as e:
+        raise Known("This RAW is damaged, or from a camera that Convex doesn't know yet")
+    if how is not None:
+        out = np.empty_like(line)
+        mix, curves, lens = how
+        high, wide = line.shape[:2]
+        for y in range(0, high, 512):
+            part = line[y:y + 512].astype(np.float32) / 65535
+            v, u = np.meshgrid(np.arange(y, y + part.shape[0], dtype=np.float32) / high * 2 - 1, np.arange(wide, dtype=np.float32) / wide * 2 - 1, indexing="ij")
+            part = np.clip(part * np.exp(spread(u, v) @ lens) @ mix.T, 0, 1)
+            for c in range(3):
+                out[y:y + 512, :, c] = np.round(np.interp(part[..., c], *curves[c]) * 65535)
+    save_deep(a["out"], out)
+    say(matched=how is not None)
+
+
+def spread(u, v):
+    """Gentle changes from the middle of a picture to its edges, which is how lenses tint things."""
+    import numpy as np
+    return np.stack([u, v, u * u, u * v, v * v], -1).astype(np.float32)
+
+
+def match(line, shown):
+    """Works out which mix, curves and lens correction turn the plain picture into the camera's own. None if the two can't be lined up."""
+    import cv2
+    import numpy as np
+
+    def small(x, top):
+        h, w = x.shape[:2]
+        k = 240 / max(h, w)
+        x = cv2.resize(x.astype(np.float32) / top, (round(w * k), round(h * k)), interpolation=cv2.INTER_AREA)
+        return cv2.GaussianBlur(x, (0, 0), 1.5)
+    a, best = small(line, 65535), None
+    grey = np.sqrt(a.mean(2))
+    for turn in range(4):
+        b = small(np.rot90(shown, turn), 255)
+        if abs(b.shape[0] / b.shape[1] - a.shape[0] / a.shape[1]) > 0.03:
+            continue
+        b = cv2.resize(b, (a.shape[1], a.shape[0]))
+        like = np.corrcoef(grey.ravel(), b.mean(2).ravel())[0, 1]
+        if best is None or like > best[0]:
+            best = (like, b)
+    if best is None or best[0] < 0.85:
+        return None
+    b = best[1]
+    x, y = a.reshape(-1, 3), b.reshape(-1, 3)
+    v, u = np.meshgrid(np.linspace(-1, 1, a.shape[0]), np.linspace(-1, 1, a.shape[1]), indexing="ij")
+    field = spread(u, v).reshape(-1, 5)
+    good = (x.max(1) < 0.97) & (y.max(1) < 0.985) & (x.min(1) > 0.0005)
+    if good.sum() < 2000:
+        return None
+    x, y, field = x[good], y[good], field[good]
+    lens = np.zeros((5, 3), np.float32)
+    plain = x
+    mix = np.eye(3, dtype=np.float32)
+    at = np.linspace(0, 1, 65) ** 2.2
+    for turn in range(14):
+        x = plain * np.exp(field @ lens)
+        z = np.clip(x @ mix.T, 0, 1)
+        # One curve for all three colours, so that greys stay grey, and then the mix that suits it best.
+        q = np.linspace(0, 1, 200)
+        xs, ys = np.quantile(z, q), np.quantile(y, q)
+        xs = np.maximum.accumulate(xs + np.arange(200) * 1e-7)
+        back = np.interp(y, ys + np.arange(200) * 1e-7, xs)
+        weight = 1 / (0.05 + back.mean(1, keepdims=True))
+        fit, *_ = np.linalg.lstsq(x * weight, back * weight, rcond=None)
+        mix = (0.5 * mix + 0.5 * fit.T).astype(np.float32)
+        if turn > 3:
+            want = np.clip(back @ np.linalg.pinv(mix).T, 1e-4, None)
+            left = np.log(want / np.maximum(x, 1e-4))
+            left -= np.median(left, 0)
+            sure = (np.abs(left) < 0.35).all(1)
+            if sure.sum() > 1000:
+                both = np.column_stack([field[sure], np.ones(sure.sum())])
+                lens = np.clip(lens + 0.5 * np.linalg.lstsq(both, left[sure], rcond=None)[0][:5], -0.35, 0.35).astype(np.float32)
+    x = plain * np.exp(field @ lens)
+    z = np.clip(x @ mix.T, 0, 1)
+    curves = []
+    for c in range(3):
+        xs, ys = np.quantile(z[:, c], np.linspace(0, 1, 120)), np.quantile(y[:, c], np.linspace(0, 1, 120))
+        xs = np.maximum.accumulate(xs + np.arange(120) * 1e-7)
+        if xs[-1] < 0.999:
+            xs, ys = np.append(xs, 1.0), np.append(ys, max(ys[-1], min(1.0, ys[-1] + (1 - xs[-1]) * 0.6)) if xs[-2] > 0.9 else 1.0)
+        if xs[0] > 1e-5:
+            xs, ys = np.insert(xs, 0, 0.0), np.insert(ys, 0, max(0.0, ys[0] * 0.3))
+        # Smoothed, since a curve with corners in it would show as bands in a clear sky.
+        ys = np.interp(at, xs, ys)
+        k = np.array([1, 2, 3, 2, 1]) / 9
+        ys = np.maximum.accumulate(np.concatenate([ys[:2], np.convolve(ys, k, "same")[2:-2], ys[-2:]]))
+        curves.append((at, np.clip(ys, 0, 1)))
+    made = np.stack([np.interp(z[:, c], *curves[c]) for c in range(3)], 1)
+    if os.environ.get("CONVEX_TELL"):
+        note(f"off by {np.abs(made - y).mean():.4f}")
+    return (mix, curves, lens) if np.abs(made - y).mean() < 0.06 else None
+
+
+def hdr10plus(a):
+    """Streams the video past the HDR10+ reader, since a whole film is too big to copy first."""
+    import subprocess
+    quiet = {"creationflags": 0x08000000} if os.name == "nt" else {}
+    film = subprocess.Popen([a["ffmpeg"], "-v", "error", "-nostdin", "-protocol_whitelist", "file,crypto,data", "-i", a["in"], "-map", f"0:{a['track']}", "-c", "copy", "-bsf:v", "hevc_mp4toannexb", "-f", "hevc", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **quiet)
+    try:
+        r = subprocess.run([a["tool"], "extract", "-", "-o", a["out"]], stdin=film.stdout, capture_output=True, **quiet)
+    finally:
+        film.stdout.close()
+        film.wait()
+    if r.returncode:
+        Path(a["out"]).unlink(missing_ok=True)
+
+
+def flat_picture(a):
+    """Windows' HDR screenshots, Mac icons, and the finished picture that drawing programs keep inside their own files."""
+    import numpy as np
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None
+    data = Path(a["in"]).read_bytes()
+    small = False
+    if data[:3] == b"II\xbc":
+        import imagecodecs
+        x = imagecodecs.jpegxr_decode(data)
+        if x.dtype.kind == "f":
+            x = np.nan_to_num(x[..., :3].astype(np.float32))
+            if a.get("hdr") and x.max() > 1.02:
+                # As real HDR. 1.0 stands for 80 nits, and colours beyond sRGB are written as less than nothing.
+                x = np.clip(x @ np.array([[0.627404, 0.329283, 0.043313], [0.069097, 0.919540, 0.011362], [0.016391, 0.088013, 0.895595]], np.float32).T, 0, None) * 80 / 10000
+                x = np.minimum(x, 1) ** 0.1593017578125
+                x = ((0.8359375 + 18.8515625 * x) / (1 + 18.6875 * x)) ** 78.84375
+                save_deep(a["out"], np.round(np.clip(x, 0, 1) * 65535).astype(np.uint16), bytes([9, 16, 0, 1]))
+                return say(hdr=True)
+            # White on an HDR screen is set brighter than 1.0 by Windows, usually by about two and a half times.
+            x = np.clip(x, 0, None)
+            top = x.max(2, keepdims=True)
+            x = x / np.clip(np.percentile(top, 99), 1, 2.54)
+            top = x.max(2, keepdims=True)
+            x = x * np.where(top > 0.8, (0.8 + 0.2 * (1 - np.exp(-(top - 0.8) / 0.8))) / np.maximum(top, 1e-6), 1)
+            x = np.where(x <= 0.0031308, x * 12.92, 1.055 * np.maximum(x, 1e-9) ** (1 / 2.4) - 0.055)
+            save_deep(a["out"], np.round(np.clip(x, 0, 1) * 65535).astype(np.uint16))
+            return say(eased=bool(top.max() > 1.02))
+        return Image.fromarray(x).save(a["out"])
+    picture = None
+    if data[:2] == b"PK":
+        with zipfile.ZipFile(a["in"]) as z:
+            names = z.namelist()
+            best = next((n for n in ("mergedimage.png", "preview.png", "QuickLook/Thumbnail.png", "previews/preview.png") if n in names), None)
+            if best:
+                picture, small = z.read(best), best != "mergedimage.png"
+    elif data[:8] == b"CSFCHUNK":
+        import sqlite3
+        import tempfile
+        at = data.find(b"SQLite format 3\x00")
+        if at > 0:
+            with tempfile.TemporaryDirectory() as d:
+                f = Path(d) / "c.db"
+                f.write_bytes(data[at:])
+                db = sqlite3.connect(f)
+                row = db.execute("select ImageData from CanvasPreview").fetchone()
+                db.close()
+                picture, small = (row[0] if row else None), True
+    elif data[:4] == b"icns":
+        i = Image.open(io.BytesIO(data)).icns
+        i = i.getimage(max(i.itersizes(), key=lambda z: z[0] * z[2]))
+        return i.convert("RGBA").save(a["out"])
+    if not picture:
+        raise Known("There's no finished picture inside this file. Export one from the program that made it")
+    Image.open(io.BytesIO(picture)).convert("RGBA").save(a["out"])
+    say(small=small)
+
+
 # ---------------------------------------------------------------- PDFs into books
 
 def pdf_book(a):
@@ -940,7 +1320,7 @@ def unmix(rgb, alpha):
 
 
 DO = {
-    "pdf-book": pdf_book, "kindle-book": kindle_book, "scan-text": scan_text, "cutout": cutout,
+    "mail": mail, "hdr10plus": hdr10plus, "raw": raw, "flat-picture": flat_picture, "pdf-book": pdf_book, "kindle-book": kindle_book, "scan-text": scan_text, "cutout": cutout,
     "pdf-info": pdf_info, "pdf-unlock": pdf_unlock, "pdf-pages": pdf_pages, "pdf-svg": pdf_svg, "pdf-text": pdf_text,
     "pdf-docx": pdf_docx, "pdf-tables": pdf_tables, "pictures-pdf": pictures_pdf, "heic": heic, "to-pdf": to_pdf, "office-unlock": office_unlock, "data": data,
     "map": maps, "font": font, "mesh": mesh, "mesh-count": mesh_count, "subs-text": subs_text, "locked": locked,

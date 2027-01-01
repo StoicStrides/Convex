@@ -62,6 +62,7 @@ class Converter(val tools: Tools, private val home: File) {
             val plan = Planner.plan(s, to, choices) ?: throw (if (s.format.id == to.id) Already("Already ${article(to.name)}, so it was left alone") else Trouble("${s.format.name} can't become ${article(to.name)}"))
             // Kindles put a long code at the end of every name.
             if (s.format.id == "kfx") w.stem = w.stem.replace(Regex("_[A-Z0-9]{32}$"), "").ifEmpty { w.stem }
+            if (f.extension == "001") w.stem = w.stem.replace(Regex("\\.(7z|zip|rar|tar)$", RegexOption.IGNORE_CASE), "")
             val out = plan.make(w)
             if (w.stopped) throw Stopped()
             val fidelity = plan.check(w, out)
@@ -69,7 +70,7 @@ class Converter(val tools: Tools, private val home: File) {
             runCatching { if (out.isFile) out.setLastModified(f.lastModified()) }
             val stem = w.stem
             val made = place(out, into, if (out.isDirectory) "$stem ${if (to.kind == Kind.Image) "pages" else to.name}" else stem, if (out.isDirectory) null else to.ending)
-            w.beside?.let { b -> runCatching { place(b, into, "$stem pictures", null, exact = true) } }
+            w.beside?.let { b -> runCatching { place(b, into, if (b.name.endsWith(" attachments")) "$stem attachments" else "$stem pictures", null, exact = true) } }
             Made(made, Fidelity(fidelity.loss, (w.notes + fidelity.notes).distinct()))
         }
     }

@@ -104,6 +104,28 @@ object Papers {
         }
         for ((from, reader) in markup) if (from != "adoc" && from != "rtf") add(from, "txt", 9, Loss.Some, "Only the words") { w, f -> pandoc(w, f, reader, "plain", "txt") }
         for (to in markup.keys) add("txt", to, 10, Loss.None, null) { w, f -> pandoc(w, paragraphs(w, f), "commonmark+hard_line_breaks", markup.getValue(to), to) }
+        // Emails, saved web pages and drawings
+        for (from in listOf("eml", "mht")) add(from, "html", 5, Loss.Little, if (from == "eml") "Attachments go in a folder beside it" else null) { w, f ->
+            val files = File(w.dir, "${w.stem} attachments")
+            val out = w.fresh("html")
+            val found = w.help("mail", "in" to f.path, "out" to out.path, "title" to w.stem, "attached" to files.path)
+            if (found.optInt("online") > 0) w.notes += "Pictures that are only on the internet were left out, since Convex never goes online"
+            if (files.isDirectory) w.beside = files
+            out
+        }
+        add("vsdx", "pdf", 10, Loss.Little, "Fonts you don't have get swapped for close ones") { w, f -> Office.convert(w, f, "pdf") }
+        // Lists of references
+        for ((from, reader) in listOf("bib" to "biblatex", "ris" to "ris")) {
+            add(from, "json", 5, Loss.Little, "In the shape that reference managers share") { w, f -> references(w, f, reader, "csljson", "json") }
+            for ((to, writer) in listOf("docx" to "docx", "odt" to "odt", "html" to "html", "md" to "markdown")) add(from, to, 8, Loss.Some, "A finished list in Chicago style") { w, f -> references(w, f, reader, writer, to) }
+            if (from == "ris") add("ris", "bib", 5, Loss.Little, null) { w, f -> references(w, f, reader, "biblatex", "bib") }
+        }
+        add("djvu", "pdf", 5, Loss.Little, "Scanned pages at their full size") { w, f ->
+            val out = w.fresh("pdf")
+            val said = w.run(w.tools.ddjvu, "-format=pdf", "-quality=92", f.path, out.path, minutes = 60)
+            if (out.length() == 0L) throw Failure("This DjVu is damaged and can't be opened", said.err)
+            out
+        }
         // Ebooks
         add("kfx", "epub", 5, Loss.Little, "Colours and Kindle's own fonts are left to your reader") { w, f ->
             val out = w.fresh("epub")
@@ -165,10 +187,12 @@ object Papers {
         }
         // Data. Spreadsheets count as data once they're in Excel's own format.
         val data = table + listOf("csv", "tsv", "xlsx")
-        for (from in data + listOf("ini", "vcf", "ics")) for (to in data) {
+        for (from in data + listOf("ini", "vcf", "ics", "sqlite", "sav")) for (to in data) {
             if (from == "xlsx" && to in setOf("csv", "tsv")) continue
+            // Several tables at once only fit in a CSV by way of Excel, as a file each.
+            if (from == "sqlite" && to in setOf("csv", "tsv")) continue
             val flat = to in setOf("csv", "tsv", "xlsx")
-            val tables = from in setOf("csv", "tsv", "xlsx")
+            val tables = from in setOf("csv", "tsv", "xlsx", "sqlite", "sav")
             val loss = when {
                 from in setOf("csv", "tsv") && flat -> Loss.None
                 tables -> if (from == "xlsx") Loss.Some else Loss.None
@@ -198,14 +222,14 @@ object Papers {
 
     /** What a file can sensibly become. Many more routes exist, but nobody wants a spreadsheet as an ebook. */
     private fun sensible(from: Format, to: Format): Boolean = when (from.kind) {
-        Kind.Document -> to.kind == Kind.Document || to.kind == Kind.Ebook ||
+        Kind.Document -> if (from.id == "vsdx") to.id in setOf("pdf", "png", "jpg", "svg-pages") else to.kind == Kind.Document || to.kind == Kind.Ebook ||
             (from.id == "pdf" || from.id == "xps") && (to.id in setOf("png", "jpg", "tiff", "webp", "svg-pages", "cbz", "pptx", "xlsx")) ||
             from.id in setOf("docx", "doc", "odt", "rtf") && to.id in setOf("png", "jpg")
-        Kind.Ebook -> to.kind == Kind.Ebook || to.id in setOf("pdf", "docx", "txt", "html", "md", "odt", "rtf")
+        Kind.Ebook -> to.kind == Kind.Ebook || from.id == "djvu" && to.id in setOf("png", "jpg", "cbz") || to.id in setOf("pdf", "docx", "txt", "html", "md", "odt", "rtf")
         Kind.Comic -> to.id in setOf("pdf", "epub")
         Kind.Sheet -> to.kind == Kind.Sheet || to.kind == Kind.Data && to.id != "plist" && to.id != "toml" || to.id in setOf("pdf", "html")
         Kind.Slides -> to.kind == Kind.Slides || to.id in setOf("pdf", "png", "jpg", "txt", "docx")
-        Kind.Data -> to.kind == Kind.Data || to.kind == Kind.Sheet
+        Kind.Data -> if (to.id == "bib") from.id == "ris" else to.kind == Kind.Data || to.kind == Kind.Sheet || from.id in setOf("bib", "ris") && to.id in setOf("docx", "odt", "html", "md", "pdf")
         else -> false
     }
 
@@ -300,6 +324,13 @@ object Papers {
         if (words > 0) w.notes += if (missing <= words / 200) "Checked: all ${"%,d".format(words)} words are there" + (if (chapters > 1) ", in $chapters chapters" else "")
             else "About ${"%,d".format(missing)} of ${"%,d".format(words + missing)} words couldn't be placed, so check it"
         if (scanned > 0) w.notes += if (scanned == found.optInt("pages")) "This is a scan, so its words were read from the pictures. Expect a few mistakes" else "${if (scanned == 1) "1 page is a scan" else "$scanned pages are scans"}, so the words there were read from pictures"
+        return out
+    }
+
+    private fun references(w: Work, f: File, reader: String, writer: String, to: String): File {
+        val out = w.fresh(Formats[to].ending)
+        val said = w.run(w.tools.pandoc, "-f", reader, "-t", writer, "-s", *(if (writer in setOf("csljson", "biblatex")) emptyArray() else arrayOf("--citeproc", "--metadata", "title=References")), f.absolutePath, "-o", out.path)
+        if (said.code != 0 || out.length() < 5) throw Failure("There are no references in this file that could be read", said.err)
         return out
     }
 

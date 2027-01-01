@@ -3,11 +3,11 @@
 # named by $1. Only the build runs this. The finished app never downloads anything.
 set -euo pipefail
 OUT=$1; HERE=$(cd "$(dirname "$0")" && pwd)
-LO=26.8.3; CAL=9.21.0; IM=7.1.2-39; PAN=3.15; SZ=2607; PY=3.13.11; FF=n9.1
+LO=26.8.3; CAL=9.21.0; IM=7.1.2-39; PAN=3.15; SZ=2607; PY=3.13.11; FF=n9.1; DJ=3.5.29; HP=1.7.2
 if [ "${RUNNER_ARCH:-X64}" = ARM64 ]; then
-  LODIR=aarch64; LOARCH=aarch64; CALF=calibre-arm64-$CAL.msi; IMA=arm64; FFA=winarm64; SZA=arm64; PYA=arm64; WHEEL=win_arm64
+  LODIR=aarch64; LOARCH=aarch64; CALF=calibre-arm64-$CAL.msi; IMA=arm64; FFA=winarm64; SZA=arm64; PYA=arm64; WHEEL=win_arm64; HPA=aarch64
 else
-  LODIR=x86_64; LOARCH=x86-64; CALF=calibre-64bit-$CAL.msi; IMA=x64; FFA=win64; SZA=x64; PYA=amd64; WHEEL=win_amd64
+  LODIR=x86_64; LOARCH=x86-64; CALF=calibre-64bit-$CAL.msi; IMA=x64; FFA=win64; SZA=x64; PYA=amd64; WHEEL=win_amd64; HPA=x86_64
 fi
 T=$(mktemp -d); mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); cd "$T"
 
@@ -35,7 +35,12 @@ release libjxl/libjxl "$JXL" "jxl-x64-windows-static.zip"; mv jxl-x64-windows-st
 release danielgatis/rembg v0.0.0 BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx; known BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx
 for l in eng fra deu spa ita por nld; do curl -sSfL --retry 4 -O "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$l.traineddata"; known "$l.traineddata"; done
 
+release quietvoid/hdr10plus_tool "$HP" "hdr10plus_tool-$HP-$HPA-pc-windows-msvc.zip"; known "hdr10plus_tool-$HP-$HPA-pc-windows-msvc.zip"
+DJF="DjVuLibre-${DJ}_DjView-4.12_Setup.exe"; curl -sSfL --retry 4 -o "$DJF" "https://sourceforge.net/projects/djvu/files/DjVuLibre_Windows/$DJ%2B4.12/$DJF/download"; known "$DJF"
+
 echo "Unpacking"
+mkdir -p "$OUT/hdr"; 7z e -y -r -o"$OUT/hdr" "hdr10plus_tool-$HP-$HPA-pc-windows-msvc.zip" hdr10plus_tool.exe >/dev/null; [ -f "$OUT/hdr/hdr10plus_tool.exe" ]
+7z x -y -odj "$DJF" >/dev/null; D=$(dirname "$(find dj -name ddjvu.exe -print -quit)"); mkdir -p "$OUT/djvu"; cp "$D/ddjvu.exe" "$D"/lib*.dll "$OUT/djvu/"; cp "$D"/COPYING* "$OUT/djvu/" 2>/dev/null || true; ls "$D" | tr '\n' ' '
 7z x -y -omagick "ImageMagick-$IM-portable-Q16-HDRI-$IMA.7z" >/dev/null; mkdir -p "$OUT/magick" "$OUT/jxl" "$OUT/exiftool"; cp magick/magick.exe magick/*.xml magick/*.txt magick/*.icc "$OUT/magick/" 2>/dev/null || true; [ -f "$OUT/magick/magick.exe" ]
 7z x -y -ojx jxl-*.zip >/dev/null; for x in cjxl.exe djxl.exe; do cp "$(find jx -name $x -print -quit)" "$OUT/jxl/"; done
 7z x -y -oex exiftool-*.zip >/dev/null; cp -r ex/*/exiftool_files "$OUT/exiftool/"; cp "$(find ex -iname 'exiftool*.exe' -print -quit)" "$OUT/exiftool/exiftool.exe"
@@ -65,8 +70,8 @@ runtime() { # x64 or arm64, folder
   for f in "$from"/Microsoft.VC*.CRT/*.dll "$from"/Microsoft.VC*.O[Pp][Ee][Nn]MP/*.dll; do if [ -e "$f" ] && [ ! -e "$2/$(basename "$f")" ]; then cp "$f" "$2/"; fi; done
 }
 N=x64; [ "${RUNNER_ARCH:-X64}" = ARM64 ] && N=arm64
-for d in office/program ffmpeg magick sevenzip python calibre calibre/app/bin; do [ -d "$OUT/$d" ] && runtime $N "$OUT/$d"; done
-for d in pandoc jxl exiftool; do runtime x64 "$OUT/$d"; done
+for d in office/program ffmpeg magick sevenzip python calibre calibre/app/bin hdr; do [ -d "$OUT/$d" ] && runtime $N "$OUT/$d"; done
+for d in pandoc jxl exiftool djvu; do runtime x64 "$OUT/$d"; done
 [ -f "$OUT/magick/vcomp140.dll" ]  # Without it no picture would open, and only on a new PC.
 find "$OUT/python/lib" -type d \( -name tests -o -name test -o -name __pycache__ \) -prune -exec rm -rf {} +
 rm -rf "$T"

@@ -50,7 +50,7 @@ object Formats {
         f("xpm", "XPM", Kind.Image, "Icons on Linux"),
         f("xbm", "XBM", Kind.Image, "Black and white, for Linux"),
         f("ras", "Sun Raster", Kind.Image, "From old workstations", "sun"),
-        f("fits", "FITS", Kind.Image, "From a telescope", "fit fts", w = false),
+        f("fits", "FITS", Kind.Image, "From a telescope", "fts", w = false),
         f("svg", "SVG", Kind.Image, "A drawing that stays sharp at any size", "svgz", w = false),
         f("svg-pages", "SVG drawings", Kind.Image, "Sharp at any size, one for each page", r = false, ending = "svg"),
         f("raw", "Camera RAW", Kind.Image, "Straight from a camera",
@@ -58,6 +58,9 @@ object Formats {
         f("xcf", "GIMP", Kind.Image, "A GIMP picture", w = false),
         f("wmf", "Windows drawing", Kind.Image, "An old Office drawing", "emf", w = false),
         f("dcm", "DICOM", Kind.Image, "A medical scan", "dicom", w = false),
+        f("jxr", "JPEG XR", Kind.Image, "An HDR screenshot from Windows", "wdp hdp", w = false),
+        f("icns", "Mac icon", Kind.Image, "From a Mac program", w = false),
+        f("kra", "Drawing program", Kind.Image, "From Krita, Procreate or Clip Studio", "ora procreate clip", w = false),
         f("odd-picture", "Older picture", Kind.Image, "An old or rare picture", "pict pct wbmp cin dpx mng jng palm pcd", w = false, ending = "pict"),
 
         // Video
@@ -96,6 +99,7 @@ object Formats {
         f("mp2", "MP2", Kind.Audio, "For radio and old video"),
         f("caf", "Core Audio", Kind.Audio, "For Mac programs"),
         f("au", "AU", Kind.Audio, "From old workstations", "snd"),
+        f("cue", "CUE sheet", Kind.Audio, "Splits one long track into songs", w = false),
         f("odd-audio", "Older audio", Kind.Audio, "An old or rare sound", "ape dsf dff mpc mka amr awb dts dtshd thd mlp ra shn spx voc 8svx gsm tak ofr vqf adx mp1 aa3 oma xwma qcp sln", w = false, ending = "ape"),
 
         // Documents
@@ -116,6 +120,9 @@ object Formats {
         f("textile", "Textile", Kind.Document, "For older wikis"),
         f("dbk", "DocBook", Kind.Document, "For technical books", "docbook"),
         f("ipynb", "Jupyter", Kind.Document, "A notebook for code"),
+        f("eml", "Email", Kind.Document, "A saved email", "msg emlx", w = false),
+        f("mht", "Saved web page", Kind.Document, "A page saved from a browser", "mhtml", w = false),
+        f("vsdx", "Drawing or flyer", Kind.Document, "From Visio, Publisher or LibreOffice", "vsd vsdm vstx vst pub odg otg fodg", w = false),
         f("odd-document", "Older document", Kind.Document, "An old or rare document", "pages wpd wp abw zabw lwp hwp cwk mw mcw 602 pdb-doc", w = false, ending = "pages"),
         f("xps", "XPS", Kind.Document, "Microsoft's version of PDF", "oxps", w = false),
 
@@ -141,8 +148,9 @@ object Formats {
         f("htmlz", "Zipped web page", Kind.Ebook, "One file with its pictures"),
         f("lrf", "Sony Reader", Kind.Ebook, "For old Sony readers", "lrx"),
         f("pdb", "Palm", Kind.Ebook, "For Palm organisers", "pml pmlz"),
+        f("djvu", "DjVu", Kind.Ebook, "A scanned book", "djv", w = false),
         f("kfx", "Kindle (KFX)", Kind.Ebook, "What Send to Kindle turns books into", "azw8 kfx-zip", w = false),
-        f("odd-ebook", "Older ebook", Kind.Ebook, "An old or rare ebook", "lit chm djvu djv rb snb tcr acsm", w = false, ending = "lit"),
+        f("odd-ebook", "Older ebook", Kind.Ebook, "An old or rare ebook", "lit chm rb snb tcr acsm", w = false, ending = "lit"),
 
         // Comics
         f("cbz", "Comic (CBZ)", Kind.Comic, "Opens in every comic reader"),
@@ -164,7 +172,7 @@ object Formats {
         f("tar.xz", "TAR.XZ", Kind.Archive, "For Linux, smaller", "txz"),
         f("tar.bz2", "TAR.BZ2", Kind.Archive, "For older Linux", "tbz2 tbz"),
         f("tar", "TAR", Kind.Archive, "Not squeezed at all"),
-        f("odd-archive", "Other archive", Kind.Archive, "An archive", "rar cab iso lzh lha arj deb rpm cpio wim gz bz2 xz zst tar.zst tzst lzma z img vhd vhdx dmg xar apk msi", w = false, ending = "rar"),
+        f("odd-archive", "Other archive", Kind.Archive, "An archive", "rar cab iso lzh lha arj deb rpm cpio wim gz bz2 xz zst 001 tar.zst tzst lzma z img vhd vhdx dmg xar apk msi", w = false, ending = "rar"),
 
         // Data
         f("json", "JSON", Kind.Data, "For programs and websites"),
@@ -174,6 +182,10 @@ object Formats {
         f("jsonl", "JSON Lines", Kind.Data, "One thing to a line", "ndjson"),
         f("plist", "Property list", Kind.Data, "For Macs and iPhones"),
         f("ini", "INI", Kind.Data, "Old settings", "cfg conf", w = false),
+        f("sqlite", "Database", Kind.Data, "From apps and programs", "db sqlite3 db3", w = false),
+        f("sav", "Statistics", Kind.Data, "From SPSS, Stata or SAS", "zsav por dta sas7bdat xpt", w = false),
+        f("bib", "References", Kind.Data, "From Zotero, Mendeley or LaTeX", "bibtex"),
+        f("ris", "References (RIS)", Kind.Data, "From journals and EndNote", w = false),
         f("vcf", "Contacts", Kind.Data, "Contacts from a phone", "vcard", w = false),
         f("ics", "Calendar", Kind.Data, "Events from a calendar", "ical", w = false),
 
@@ -198,6 +210,8 @@ object Formats {
         f("gpx", "GPX", Kind.Map, "For watches and sat navs"),
         f("kml", "KML", Kind.Map, "For Google Earth"),
         f("kmz", "KMZ", Kind.Map, "For Google Earth, zipped"),
+        f("fit", "Garmin activity", Kind.Map, "From a watch or bike computer", w = false),
+        f("tcx", "Training activity", Kind.Map, "From a sports app", w = false),
         f("geojson", "GeoJSON", Kind.Map, "For online maps"),
     )
 

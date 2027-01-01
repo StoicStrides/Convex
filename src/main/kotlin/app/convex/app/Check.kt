@@ -55,6 +55,12 @@ object Check {
             }
             check("words" in to(scan, "txt").file.readText())
         }
+        step("read RAWs, statistics and activities") {
+            c.work(files, Choices()) { w -> w.run(listOf(w.tools.python!!.first()), "-c", "import rawpy, pyreadstat, fitdecode, imagecodecs, olefile, sqlite3; print('ready')").let { check("ready" in it.out) { it.err } } }
+        }
+        // Neither of these can be tried without a file that only they understand, but they can say that they're there.
+        step("read DjVu") { c.work(files, Choices()) { w -> w.run(w.tools.ddjvu, "-help").let { check("DjVu" in it.out + it.err) { "${it.code}" } } } }
+        step("read HDR10+") { c.work(files, Choices()) { w -> w.run(w.tools.hdr10plus, "--version").let { check("hdr10plus" in it.out) { "${it.code} ${it.err}" } } } }
         step("take a background away") {
             val ball = File(files, "ball.png")
             val i = BufferedImage(800, 600, BufferedImage.TYPE_INT_RGB)

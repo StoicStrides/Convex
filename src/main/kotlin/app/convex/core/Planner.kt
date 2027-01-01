@@ -31,6 +31,7 @@ object Planner {
         val f = s.facts
         val wanted = when (s.kind) {
             Kind.Image -> when {
+                (f as? PictureFacts)?.clip != null -> listOf("jpg", "mp4", "gifv", "png", "webp")
                 (f as? PictureFacts)?.let { it.frames > 1 && s.format.id in setOf("gif", "webp", "avif") } == true -> listOf("mp4", "webpv", "gifv", "png")
                 s.format.id in setOf("svg") -> listOf("png", "pdf", "ico", "webp")
                 else -> listOf("jpg", "png", "webp", "pdf", "heic")
