@@ -68,6 +68,7 @@ object Pictures {
         val moves = p.frames > 1 && s.format.id in setOf("gif", "webp", "avif", "png")
         if (to.kind == Kind.Video) return if (moves) Media.moving(s, to, c) else null
         if (to.id == "pdf") return pdf(s, p, c)
+        if (p.packed && to.id == "jpg" && c.quality == Quality.Best) return unpacked(s, to)
         val h = holds[to.id] ?: return null
         val pages = p.frames > 1 && !moves
         val notes = mutableListOf<String>()
@@ -155,6 +156,17 @@ object Pictures {
             }
             Media.plan(Source(out, mp4, Look.media(w, out)), to, c)!!.also { real = it }.make(w)
         }) { w, out -> real!!.check(w, out) }
+    }
+
+    /** The JPEG that was packed into this JPEG XL, byte for byte. */
+    private fun unpacked(s: Source, to: Format): Plan {
+        val f = Fidelity(Loss.None, listOf("Takes out the very JPEG that was packed into it"))
+        return Plan(to, f, { w ->
+            val out = w.fresh("jpg")
+            val said = w.run(w.tools.djxl, w.plain(s.file, "jxl").path, out.path)
+            if (out.length() == 0L) throw Failure("This picture couldn't be converted", said.err)
+            out
+        }) { w, out -> if (w.run(w.tools.identify, "-ping", "-format", "%w\n", out.path).out.isBlank()) throw Failure("The new picture didn't open again afterwards, so it wasn't kept", "") else f }
     }
 
     /** A photo without the video at its end, which JPEG XL has no room for. */

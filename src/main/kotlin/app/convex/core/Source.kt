@@ -12,6 +12,8 @@ class PictureFacts(
     val lossy: Boolean, val float: Boolean, val cmyk: Boolean, val glow: Boolean,
     /** The few seconds of video that phones hide at the end of a motion photo. */
     val clip: Clip? = null,
+    /** A JPEG XL that a JPEG was packed into, and that it can be taken back out of. */
+    val packed: Boolean = false,
 ) : Facts
 
 class Clip(val at: Long, val size: Long, val facts: MediaFacts)
@@ -199,8 +201,25 @@ object Look {
             lossy = r[0] !in lossless && format.id != "svg", float = format.id == "exr" || format.id == "hdr",
             cmyk = r[5].uppercase().startsWith("CMY"), glow = format.id in setOf("jpg", "heic", "avif") && glows(f),
             clip = if (format.id == "jpg" || format.id == "heic") clip(w, f) else null,
+            packed = format.id == "jxl" && packed(f),
         )
     }
+
+    private fun packed(f: File): Boolean = runCatching {
+        java.io.RandomAccessFile(f, "r").use { r ->
+            var at = 0L
+            while (at + 8 <= r.length()) {
+                r.seek(at)
+                var n = r.readInt().toLong() and 0xffffffffL
+                val kind = ByteArray(4).also(r::readFully).toString(Charsets.ISO_8859_1)
+                if (kind == "jbrd") return true
+                if (n == 1L) n = r.readLong()
+                if (n < 8) return false
+                at += n
+            }
+            false
+        }
+    }.getOrDefault(false)
 
     /**
      * Phones put the video after the photo, each maker in its own way. All of them leave a whole MP4 in there, so that's

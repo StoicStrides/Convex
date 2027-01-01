@@ -175,7 +175,7 @@ object Media {
         val q = c.quality.ordinal
         val deep = v.deep || v.hdr
         val plainOnly = to in setOf("avi", "wmv", "mpg", "mxf", "ogv", "3gp", "flv")
-        val even = (if (v.hdr && plainOnly) ease(w, v) else if (v.dolbyOnly && "Dolby" !in kept) undolby(w, hdr = true) else "") + "pad=ceil(iw/2)*2:ceil(ih/2)*2"
+        val even = (if (v.hdr && plainOnly) ease(w, v) else if (v.dolbyOnly && "Dolby" !in kept) undolby(w, hdr = true) else "") + if (v.width % 2 + v.height % 2 == 0) "null" else "pad=ceil(iw/2)*2:ceil(ih/2)*2"
         val full = Regex("444|gbr").containsMatchIn(v.pixels)
         val steady = listOf("-fps_mode", "passthrough")
         // How the colours are meant, passed on so that nothing looks washed out.
