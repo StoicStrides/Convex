@@ -26,7 +26,7 @@ jobs:
           json.dump({"JSONInfo":{"HDR10plusProfile":"B","Version":"1.0"},"SceneInfo":f,"SceneInfoSummary":{"SceneFirstFrameIndex":[0],"SceneFrameNumbers":[24]},"ToolInfo":{"Tool":"t","Version":"1"}},open("h.json","w"))
           P
           hdr10plus_tool inject -i d.hevc -j h.json -o e.hevc 2>&1 | tail -3; [ -s e.hevc ] || cp d.hevc e.hevc
-          ffmpeg -v error -r 24 -i e.hevc -c copy -strict -2 -f matroska src.mkv
+          ffmpeg -v error -r 24 -i e.hevc -c copy -tag:v hvc1 -strict -2 src0.mp4; ffmpeg -v error -i src0.mp4 -c copy -strict -2 src.mkv; ls -la *.hevc src*
           look() { echo "== $1"; ffprobe -v error -select_streams v -show_entries stream=codec_name,codec_tag_string,pix_fmt:stream_side_data_list -of compact=p=0 "$1" | head -c 700; echo; ffprobe -v error -select_streams v -read_intervals '%+#1' -show_frames -show_entries frame_side_data=side_data_type -of csv=p=0 "$1" | sort | uniq -c | tr '\n' ';'; echo; }
           enc() { o=$1; shift; echo "## $o $*"; ffmpeg -v warning -y -i src.mkv "$@" -strict -2 $o 2>&1 | tail -5; look $o; }
           V="-c:v libx265 -pix_fmt yuv420p10le -crf 20"
