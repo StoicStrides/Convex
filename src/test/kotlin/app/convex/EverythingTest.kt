@@ -28,6 +28,10 @@ class EverythingTest {
 
     private fun to(f: File, id: String, choices: Choices = Choices()): Made = c.convert(f, Formats[id], choices)
 
+    /** The same, but it says what the converter said when it goes wrong. */
+    private fun told(f: File, id: String, choices: Choices = Choices()): Made =
+        try { to(f, id, choices) } catch (e: Failure) { throw AssertionError("${f.name} to $id: ${e.message} ${e.detail.trim().lines().takeLast(6).joinToString(" / ").takeLast(900)}", e) }
+
     /** Every format that's offered for a file has to work. */
     private fun all(f: File, except: Set<String> = emptySet()) {
         val before = f.readBytes()
@@ -184,8 +188,11 @@ class EverythingTest {
         val v = s.probe(to(s.motion, "mp4").file)
         assertEquals(1, v.video.size); assertEquals(1, v.audio.size); assertEquals(1.0, v.seconds, 0.1)
         assertTrue(to(s.motion, "png").fidelity.notes.any { "only the still" in it })
-        // JPEG XL can hold all of it, and gives the whole photo back.
-        if (System.getProperty("convex.engines") != null) { val x = to(s.motion, "jxl"); if (x.fidelity.loss == Loss.None) { val back = to(x.file, "jpg").file; assertArrayEquals(s.motion.readBytes(), back.readBytes()) } }
+        // JPEG XL has no room for the video, and has to say so.
+        if (System.getProperty("convex.engines") != null) to(s.motion, "jxl").let { x ->
+            assertEquals(Loss.Some, x.fidelity.loss)
+            assertArrayEquals(s.jpg.readBytes(), to(x.file, "jpg").file.readBytes())
+        }
         assertNull((c.look(s.jpg, Choices()).facts as PictureFacts).clip)
     }
 
@@ -194,20 +201,20 @@ class EverythingTest {
         val both = s.kept("dolby.mp4"); val only = s.kept("dolby5.mp4")
         fun guides(m: Made) = s.probe(m.file).let { it.guides to it.video.first().dolby }
         for (f in listOf(both, only)) for (id in listOf("mkv", "mov")) {
-            val m = to(f, id)
+            val m = told(f, id)
             assertEquals("${f.name} to $id: ${m.fidelity.notes}", Loss.None, m.fidelity.loss)
             assertTrue("${f.name} to $id", "Dolby" in guides(m).first)
         }
-        assertEquals("dvh1", s.probe(to(to(only, "mkv").file, "mp4").file).video.first().tag)
+        assertEquals("dvh1", s.probe(told(to(only, "mkv").file, "mp4").file).video.first().tag)
         if (System.getProperty("convex.engines") == null) return
         // Made again as something smaller, the guides have to be written again too.
         for (id in listOf("mp4", "mkv")) {
-            val m = to(both, id, Choices(quality = Quality.Small))
+            val m = told(both, id, Choices(quality = Quality.Small))
             assertEquals("${m.fidelity.notes}", setOf("Dolby", "HDR10+", "Limits") to 8, guides(m))
-            assertEquals(5, guides(to(only, id, Choices(quality = Quality.Small))).second)
+            assertEquals(5, guides(told(only, id, Choices(quality = Quality.Small))).second)
         }
-        assertTrue("Dolby" in guides(to(both, "webm")).first)
-        assertTrue(to(both, "prores").let { it.fidelity.notes.any { n -> "becomes ordinary HDR" in n } && s.probe(it.file).video.first().hdr })
+        assertTrue("Dolby" in guides(told(both, "webm")).first)
+        assertTrue(told(both, "prores").let { it.fidelity.notes.any { n -> "becomes ordinary HDR" in n } && s.probe(it.file).video.first().hdr })
         // Needs a graphics chip, and says so when there isn't one.
         runCatching { to(only, "gifv") }.onFailure { assertTrue("$it", it is Trouble && "graphics chip" in it.message!!) }
     }

@@ -44,7 +44,8 @@ object Pictures {
             if (out.length() > 0) break
         }
         if (out.length() == 0L) return null
-        w.notes += "All of its HDR brightness is kept"
+        // Looking at it earlier on made an ordinary picture of it.
+        w.notes.removeIf { "eased" in it }
         return out
     }
 
@@ -85,8 +86,8 @@ object Pictures {
         if (s.format.id in setOf("svg", "wmf")) lose(Loss.Some, "The drawing becomes pixels, so it won't stay sharp at every size")
         if (moves) lose(Loss.Some, "Only the first frame, since ${to.name} can't move")
         if (p.glow && !whole) lose(Loss.Some, "The extra HDR brightness is left out. The normal photo is all there")
-        if (p.clip != null && !whole) lose(Loss.Some, "It's a motion photo, and only the still is kept. Choose MP4 for its ${clipLong(p.clip)} of video")
-        if (s.format.id == "jxr" && to.id !in realHdr) lose(Loss.Some, "HDR brightness is eased into what an ordinary picture can show")
+        if (p.clip != null) lose(Loss.Some, "It's a motion photo, and only the still is kept. Choose MP4 for its ${clipLong(p.clip)} of video")
+        if (s.format.id == "jxr") if (to.id in realHdr) lose(Loss.Little, "All of its HDR brightness is kept") else lose(Loss.Some, "HDR brightness is eased into what an ordinary picture can show")
         if (s.format.id in setOf("psd", "xcf", "kra")) lose(Loss.Some, "Layers become one picture")
         if (p.alpha && !h.alpha && to.id != "gif" && to.id != "xpm") lose(Loss.Some, "See-through areas turn white")
         if (p.float && h.depth < 32 && to.id !in setOf("exr", "hdr")) lose(Loss.Some, "The huge brightness range is cut down")
@@ -95,7 +96,7 @@ object Pictures {
         if (p.lossy && !h.details) lose(Loss.Little, "Details such as the date and place aren't kept")
         if (p.alpha && to.id in setOf("psd", "jp2")) lose(Loss.Little, "See-through edges can change very slightly")
         if (exact && p.lossy && loss == Loss.None && !whole) notes += "Nothing is lost, but the file will be bigger"
-        if (whole) notes += "About a fifth smaller, and it can be turned back into the very same JPEG"
+        if (whole) notes += "About a fifth smaller, and it can be turned back into the very same JPEG" + if (p.clip != null) ", without the video" else ""
         val fidelity = Fidelity(loss, notes.filter(String::isNotEmpty))
         return Plan(to, fidelity, { w -> make(w, s, p, to, h, exact, whole, pages).also { if (h.details && !pages && (to.id == "tiff" || to.id == "heic" || s.format.id == "raw")) details(w, s.file, it) } }) { w, out -> check(w, s, p, to, fidelity, out, whole, pages) }
     }
@@ -156,6 +157,11 @@ object Pictures {
         }) { w, out -> real!!.check(w, out) }
     }
 
+    /** A photo without the video at its end, which JPEG XL has no room for. */
+    private fun still(w: Work, f: File, p: PictureFacts): File = if (p.clip == null) f else w.fresh("jpg").also { o ->
+        f.inputStream().use { i -> o.writeBytes(i.readNBytes(p.clip.at.toInt())) }
+    }
+
     private fun make(w: Work, s: Source, p: PictureFacts, to: Format, h: Holds, exact: Boolean, whole: Boolean, pages: Boolean): File {
         if (s.format.id == "jxr" && to.id in realHdr && !pages) bright(w, s, to)?.let { return it }
         if (s.format.id == "raw" || s.format.id in opened) {
@@ -166,7 +172,7 @@ object Pictures {
         val from = w.plain(s.file, s.format.ending.let { if (s.format.id == "wmf") s.file.extension.lowercase() else it })
         val out = w.fresh(to.ending)
         if (whole && w.tools.cjxl != null) {
-            val said = w.run(w.tools.cjxl, "--lossless_jpeg=1", "-e", "7", from.path, out.path)
+            val said = w.run(w.tools.cjxl, "--lossless_jpeg=1", "-e", "7", still(w, from, p).path, out.path)
             if (said.code == 0 && out.length() > 0) return out
             out.delete()
         }
@@ -247,8 +253,10 @@ object Pictures {
         if (whole && w.tools.djxl != null) {
             val back = w.fresh("jpg")
             w.run(w.tools.djxl, out.path, back.path)
-            if (back.isFile && java.nio.file.Files.mismatch(back.toPath(), s.file.toPath()) == -1L) return Fidelity(Loss.None, listOf("Checked: turns back into the very same JPEG"))
-            return Fidelity(Loss.Little, listOf("The picture was packed again, so it can't be turned back into the same JPEG"))
+            if (back.isFile && java.nio.file.Files.mismatch(back.toPath(), still(w, s.file, p).toPath()) == -1L)
+                return if (p.clip == null) Fidelity(Loss.None, listOf("Checked: turns back into the very same JPEG")) else Fidelity(f.loss, listOf("Checked: turns back into the very same JPEG, without the video") + f.notes.take(1))
+            return Fidelity(if (p.glow || p.clip != null) Loss.Some else Loss.Little, listOfNotNull("The picture was packed again, so it can't be turned back into the same JPEG", "The extra HDR brightness is left out".takeIf { p.glow }) +
+                if (p.clip != null) f.notes.take(1) else emptyList())
         }
         val opened = w.run(w.tools.identify, "-ping", "-format", "%w|%h\n", (if (to.id in setOf("tga")) "${to.id}:" else "") + out.path)
         val size = opened.out.lines().firstOrNull()?.split('|')?.mapNotNull(String::toIntOrNull)
