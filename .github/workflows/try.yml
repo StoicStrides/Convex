@@ -1,6 +1,6 @@
 name: try-hdr
 on: {push: {branches: [try-hdr]}}
-permissions: {contents: read}
+permissions: {contents: write}
 jobs:
   t:
     strategy: {fail-fast: false, matrix: {os: [windows-latest, windows-11-arm]}}
@@ -8,6 +8,7 @@ jobs:
     defaults: {run: {shell: bash}}
     env: {GH_TOKEN: "${{ github.token }}"}
     steps:
+      - uses: actions/checkout@v4
       - run: |
           set +e
           A=win64; D=x86_64; [ "$RUNNER_ARCH" = ARM64 ] && A=winarm64 && D=aarch64
@@ -27,11 +28,18 @@ jobs:
           P
           hdr10plus_tool inject -i d.hevc -j h.json -o e.hevc 2>&1 | tail -3; [ -s e.hevc ] || cp d.hevc e.hevc
           ffmpeg -v error -r 24 -i e.hevc -c copy -tag:v hvc1 -strict -2 src0.mp4; ffmpeg -v error -i src0.mp4 -c copy -strict -2 src.mkv; ls -la *.hevc src*
-          look() { echo "== $1"; ffprobe -v error -select_streams v -show_entries stream=codec_name,codec_tag_string,pix_fmt:stream_side_data_list -of compact=p=0 "$1" | head -c 700; echo; ffprobe -v error -select_streams v -read_intervals '%+#1' -show_frames -show_entries frame_side_data=side_data_type -of csv=p=0 "$1" | sort | uniq -c | tr '\n' ';'; echo; }
-          enc() { o=$1; shift; echo "## $o $*"; ffmpeg -v warning -y -i src.mkv "$@" -strict -2 $o 2>&1 | tail -5; look $o; }
-          V="-c:v libx265 -pix_fmt yuv420p10le -crf 20"
-          (look src.mkv; enc copy.mp4 -c copy -tag:v hvc1) | say copies
-          (enc a.mkv $V -x265-params log-level=error; enc b.mkv $V -dolbyvision 1 -x265-params log-level=error:vbv-maxrate=40000:vbv-bufsize=40000) | say x265a
-          (enc c.mkv $V -dolbyvision 1 -x265-params log-level=error; enc c.mp4 $V -tag:v hvc1 -dolbyvision 1 -maxrate 100M -bufsize 100M -x265-params log-level=error) | say x265b
-          (enc f.mkv -c:v libsvtav1 -pix_fmt yuv420p10le -crf 24; enc g.webm -c:v libsvtav1 -dolbyvision 1 -pix_fmt yuv420p10le -crf 24; enc p.mov -c:v prores_ks -profile:v hq -pix_fmt yuv422p10le) | say others
-          (enc n.mkv -vf pad=640:362 $V -dolbyvision 1 -maxrate 100M -bufsize 100M -x265-params log-level=error; enc 422.mkv -c:v libx265 -pix_fmt yuv422p12le -x265-params log-level=error; ffmpeg -v error -i src.mkv -vf libplacebo=colorspace=bt709 -frames:v 1 -f null - 2>&1 | tail -3) | say more
+          look() { echo "== $1"; ffprobe -v error -select_streams v -show_entries stream=codec_name,codec_tag_string,pix_fmt,color_space,color_transfer:stream_side_data=dv_profile,dv_bl_signal_compatibility_id,side_data_type -of compact=p=0 "$1" | head -c 600; echo; ffprobe -v error -select_streams v -read_intervals '%+#1' -show_frames -show_entries frame_side_data=side_data_type -of compact=p=0 "$1" | grep -oE 'Dolby Vision RPU|HDR10\+|Mastering' | sort | uniq -c | tr '\n' ';'; echo; ffmpeg -v error -i "$1" -f null - 2>&1 | tail -2; }
+          enc() { i=$1; o=$2; shift 2; echo "## $i $o $*"; ffmpeg -v warning -y -i $i "$@" -strict -2 $o 2>&1 | grep -v DURATION | tail -4; look $o; }
+          V="-c:v libx265 -pix_fmt yuv420p10le -crf 20 -maxrate 100M -bufsize 100M"
+          ffmpeg -v error -f lavfi -i testsrc2=s=640x360:r=24:d=1 -c:v libx265 -pix_fmt yuv420p10le -x265-params "log-level=error:range=full" b5.hevc
+          echo '{"cm_version":"V40","profile":"5","length":24}' > g5.json; dovi_tool generate -j g5.json -o r5.bin; dovi_tool inject-rpu -i b5.hevc --rpu-in r5.bin -o d5.hevc
+          ffmpeg -v error -r 24 -i d5.hevc -c copy -tag:v dvh1 -strict -2 s5.mp4
+          hdr10plus_tool extract e.hevc -o h2.json | tail -1
+          ffmpeg -v error -i src.mkv -c copy -bsf:v hevc_mp4toannexb -f hevc - | hdr10plus_tool extract - -o h3.json | tail -1; ls -la *.json
+          (look src.mkv; look s5.mp4; enc src.mkv q.mp4 $V -tag:v hvc1 -dolbyvision 1 -x265-params "log-level=error:hdr10-opt=1:dhdr10-info=h3.json") | say q
+          enc src.mkv q2.mkv $V -dolbyvision 1 -x265-params "log-level=error:dhdr10-info=h3.json" | say q2
+          (enc q.mp4 t1.mkv -c copy; enc q.mp4 t2.mp4 -c copy -tag:v hvc1; enc s5.mp4 t3.mkv -c copy; enc t3.mkv t4.mp4 -c copy -tag:v dvh1) | say copies
+          (enc s5.mp4 u.mp4 $V -tag:v dvh1 -dolbyvision 1 -x265-params log-level=error; enc s5.mp4 u2.mp4 $V -color_range pc -tag:v dvh1 -dolbyvision 1 -x265-params log-level=error) | say p5
+          (enc q.mp4 w.webm -c:v libsvtav1 -dolbyvision 1 -pix_fmt yuv420p10le -crf 24; enc q.mp4 w.mov -c:v prores_ks -pix_fmt yuv422p10le; enc b.hevc w3.mkv $V -dolbyvision 1 -x265-params log-level=error) | say rest
+          [ "$RUNNER_ARCH" = X64 ] || exit 0
+          cd "$GITHUB_WORKSPACE"; git config user.name t; git config user.email t@t; git add -f q.mp4 s5.mp4 h3.json; git commit -qm samples; git push 2>&1 | tail -2; exit 0
