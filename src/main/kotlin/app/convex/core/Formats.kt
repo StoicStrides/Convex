@@ -122,7 +122,7 @@ object Formats {
         f("ipynb", "Jupyter", Kind.Document, "A notebook for code"),
         f("eml", "Email", Kind.Document, "A saved email", "msg emlx", w = false),
         f("mht", "Saved web page", Kind.Document, "A page saved from a browser", "mhtml", w = false),
-        f("vsdx", "Drawing or flyer", Kind.Document, "From Visio, Publisher or LibreOffice", "vsd vsdm vstx vst pub odg otg fodg", w = false),
+        f("vsdx", "Drawing or flyer", Kind.Document, "From Visio, Publisher or LibreOffice", "vsd vsdm vstx pub odg otg fodg", w = false),
         f("odd-document", "Older document", Kind.Document, "An old or rare document", "pages wpd wp abw zabw lwp hwp cwk mw mcw 602 pdb-doc", w = false, ending = "pages"),
         f("xps", "XPS", Kind.Document, "Microsoft's version of PDF", "oxps", w = false),
 
