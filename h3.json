@@ -1,0 +1,1316 @@
+{
+  "JSONInfo": {
+    "HDR10plusProfile": "B",
+    "Version": "1.0"
+  },
+  "SceneInfo": [
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 0,
+      "SceneId": 0,
+      "SequenceFrameIndex": 0
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 1,
+      "SceneId": 0,
+      "SequenceFrameIndex": 1
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 2,
+      "SceneId": 0,
+      "SequenceFrameIndex": 2
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 3,
+      "SceneId": 0,
+      "SequenceFrameIndex": 3
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 4,
+      "SceneId": 0,
+      "SequenceFrameIndex": 4
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 5,
+      "SceneId": 0,
+      "SequenceFrameIndex": 5
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 6,
+      "SceneId": 0,
+      "SequenceFrameIndex": 6
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 7,
+      "SceneId": 0,
+      "SequenceFrameIndex": 7
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 8,
+      "SceneId": 0,
+      "SequenceFrameIndex": 8
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 9,
+      "SceneId": 0,
+      "SequenceFrameIndex": 9
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 10,
+      "SceneId": 0,
+      "SequenceFrameIndex": 10
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 11,
+      "SceneId": 0,
+      "SequenceFrameIndex": 11
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 12,
+      "SceneId": 0,
+      "SequenceFrameIndex": 12
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 13,
+      "SceneId": 0,
+      "SequenceFrameIndex": 13
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 14,
+      "SceneId": 0,
+      "SequenceFrameIndex": 14
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 15,
+      "SceneId": 0,
+      "SequenceFrameIndex": 15
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 16,
+      "SceneId": 0,
+      "SequenceFrameIndex": 16
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 17,
+      "SceneId": 0,
+      "SequenceFrameIndex": 17
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 18,
+      "SceneId": 0,
+      "SequenceFrameIndex": 18
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 19,
+      "SceneId": 0,
+      "SequenceFrameIndex": 19
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 20,
+      "SceneId": 0,
+      "SequenceFrameIndex": 20
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 21,
+      "SceneId": 0,
+      "SequenceFrameIndex": 21
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 22,
+      "SceneId": 0,
+      "SequenceFrameIndex": 22
+    },
+    {
+      "BezierCurveData": {
+        "Anchors": [
+          102,
+          205,
+          307,
+          410,
+          512,
+          614,
+          717,
+          819,
+          922
+        ],
+        "KneePointX": 0,
+        "KneePointY": 0
+      },
+      "LuminanceParameters": {
+        "AverageRGB": 100,
+        "LuminanceDistributions": {
+          "DistributionIndex": [
+            1,
+            5,
+            10,
+            25,
+            50,
+            75,
+            90,
+            95,
+            99
+          ],
+          "DistributionValues": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "MaxScl": [
+          1000,
+          1000,
+          1000
+        ]
+      },
+      "NumberOfWindows": 1,
+      "TargetedSystemDisplayMaximumLuminance": 400,
+      "SceneFrameIndex": 23,
+      "SceneId": 0,
+      "SequenceFrameIndex": 23
+    }
+  ],
+  "SceneInfoSummary": {
+    "SceneFirstFrameIndex": [
+      0
+    ],
+    "SceneFrameNumbers": [
+      24
+    ]
+  },
+  "ToolInfo": {
+    "Tool": "hdr10plus_tool",
+    "Version": "1.7.2"
+  }
+}
